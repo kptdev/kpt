@@ -317,6 +317,78 @@ func TestScanHonoringKrmignore_UnreadableKptfileInIgnoredSubpackage(t *testing.T
 	}
 }
 
+// The kpt live pre-scan (ScanFlatAndDecide) must not read a Kptfile under
+// a dir the root .krmignore excludes (#4898). live's reader is flat: only
+// the root .krmignore applies, and it reaches into subpackages too.
+func TestScanFlatAndDecide_KptfileInIgnoredDir(t *testing.T) {
+	const oldKptfile = "apiVersion: kpt.dev/v1alpha1\nkind: Kptfile\nmetadata:\n  name: fixture\n"
+	// newPkg lays out root, root/real, root/real/nested (valid packages)
+	// and writes fixtureContent to root/<fixtureDir>/Kptfile.
+	newPkg := func(t *testing.T, ignore, fixtureDir, fixtureContent string) string {
+		t.Helper()
+		root := t.TempDir()
+		for _, d := range []string{"real/nested", fixtureDir} {
+			require.NoError(t, os.MkdirAll(filepath.Join(root, d), 0o700))
+		}
+		for dir, name := range map[string]string{".": "root", "real": "real", "real/nested": "nested"} {
+			content := "apiVersion: kpt.dev/v1\nkind: Kptfile\nmetadata:\n  name: " + name + "\n"
+			require.NoError(t, os.WriteFile(filepath.Join(root, dir, "Kptfile"), []byte(content), 0o600))
+		}
+		require.NoError(t, os.WriteFile(filepath.Join(root, ".krmignore"), []byte(ignore), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, fixtureDir, "Kptfile"), []byte(fixtureContent), 0o600))
+		return root
+	}
+	fsys := filesys.FileSystemOrOnDisk{}
+	printf, _ := printfCollector()
+
+	for name, content := range map[string]string{
+		"old schema":   oldKptfile,
+		"empty":        "",
+		"comment only": "# placeholder\n",
+		"invalid YAML": "apiVersion: [unclosed\n",
+		"unknown field": "apiVersion: kpt.dev/v1\nkind: Kptfile\nmetadata:\n  name: fixture\n" +
+			"notAField: true\n",
+	} {
+		t.Run("ignored "+name+" Kptfile under root testdata/ is never read", func(t *testing.T) {
+			_, err := ScanFlatAndDecide(fsys, newPkg(t, "testdata/\n", "testdata/fixture", content), printf)
+			assert.NoError(t, err)
+		})
+	}
+
+	t.Run("root .krmignore rule for a dir inside a subpackage is honored", func(t *testing.T) {
+		// live reads flat with only the root .krmignore, so `real/testdata/`
+		// there must hide real/testdata/fixture/Kptfile even though real is
+		// a subpackage with no .krmignore of its own.
+		root := newPkg(t, "real/testdata/\n", "real/testdata/fixture", oldKptfile)
+		_, err := ScanFlatAndDecide(fsys, root, printf)
+		assert.NoError(t, err)
+	})
+
+	t.Run("opt-in of reachable subpackages is still tracked", func(t *testing.T) {
+		root := newPkg(t, "testdata/\n", "testdata/fixture", oldKptfile)
+		writeOptedInKptfileForTest(t, fsys, filepath.Join(root, "real", "nested"), "nested")
+		writeNonKRMForTest(t, fsys, filepath.Join(root, "real", "nested"), "values.yaml")
+
+		res, err := ScanFlatAndDecide(fsys, root, printf)
+		require.NoError(t, err)
+		if assert.Len(t, res.SkippedFiles(), 1) {
+			assert.Equal(t, filepath.Join(root, "real", "nested"), res.SkippedFiles()[0].PkgPath)
+		}
+	})
+
+	t.Run("an unignored unreadable Kptfile still fails", func(t *testing.T) {
+		_, err := ScanFlatAndDecide(fsys, newPkg(t, "# nothing ignored\n", "testdata/fixture", oldKptfile), printf)
+		assert.Error(t, err)
+	})
+
+	t.Run("an unignored empty Kptfile still fails", func(t *testing.T) {
+		root := newPkg(t, "testdata/\n", "testdata/fixture", oldKptfile)
+		require.NoError(t, os.WriteFile(filepath.Join(root, "real", "Kptfile"), nil, 0o600))
+		_, err := ScanFlatAndDecide(fsys, root, printf)
+		assert.Error(t, err)
+	})
+}
+
 func TestScanResult_NilReceiver_IsSafe(t *testing.T) {
 	var res *ScanResult
 	assert.Nil(t, res.SkippedFiles())
