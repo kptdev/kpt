@@ -6,6 +6,8 @@ go 1.26.11
 // replace github.com/kptdev/kpt/api => ../api
 // replace github.com/kptdev/kpt => ..
 
+replace github.com/kptdev/kpt => github.com/nokia/kpt v1.0.0-beta.31.0.20261211132919-f3a51f2ccac8
+
 require (
 	github.com/go-errors/errors v1.5.1
 	github.com/kptdev/kpt v1.0.2-pre.4.0.20261209174119-be2bb9213af8
@@ -81,7 +83,6 @@ require (
 	github.com/monochromegane/go-gitignore v0.0.0-20200626010858-205db1a8cc00 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
-	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/otiai10/copy v1.14.1 // indirect
 	github.com/otiai10/mint v1.6.3 // indirect
 	github.com/peterbourgon/diskv v2.0.1+incompatible // indirect
