@@ -78,8 +78,8 @@ type FunctionApplyConfiguration struct {
 	// `when: "resources.filter(r, r.kind == 'Deployment').size() > 0"`
 	CelCondition *string `json:"when,omitempty"`
 	// Timeout specifies the maximum execution time for this function step
-	// (e.g. "30s", "1m", "5m"). If omitted, the default function timeout (5m)
-	// is used.
+	// (e.g. "30s", "1m", "5m"). If omitted, the step inherits the run-level
+	// timeout if set, or uses the default function timeout (5m).
 	Timeout *string `json:"timeout,omitempty"`
 }
 

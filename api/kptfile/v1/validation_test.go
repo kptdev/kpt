@@ -25,9 +25,10 @@ import (
 
 func TestKptfileValidate(t *testing.T) {
 	type input struct {
-		name    string
-		kptfile KptFile
-		valid   bool
+		name      string
+		kptfile   KptFile
+		valid     bool
+		wantField string
 	}
 
 	cases := []input{
@@ -188,7 +189,8 @@ func TestKptfileValidate(t *testing.T) {
 					},
 				},
 			},
-			valid: false,
+			valid:     false,
+			wantField: "pipeline.mutators[0].timeout",
 		},
 		{
 			name: "pipeline: non-positive zero step timeout",
@@ -202,7 +204,8 @@ func TestKptfileValidate(t *testing.T) {
 					},
 				},
 			},
-			valid: false,
+			valid:     false,
+			wantField: "pipeline.mutators[0].timeout",
 		},
 		{
 			name: "pipeline: negative step timeout",
@@ -216,7 +219,8 @@ func TestKptfileValidate(t *testing.T) {
 					},
 				},
 			},
-			valid: false,
+			valid:     false,
+			wantField: "pipeline.validators[0].timeout",
 		},
 	}
 
@@ -228,6 +232,12 @@ func TestKptfileValidate(t *testing.T) {
 			}
 			if !c.valid && err == nil {
 				t.Fatal("kptfile should not be valid")
+			}
+			if c.wantField != "" {
+				var valErr *ValidateError
+				if assert.ErrorAs(t, err, &valErr) {
+					assert.Equal(t, c.wantField, valErr.Field)
+				}
 			}
 		})
 	}
