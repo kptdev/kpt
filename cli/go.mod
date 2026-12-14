@@ -6,12 +6,10 @@ go 1.26.11
 // replace github.com/kptdev/kpt/api => ../api
 // replace github.com/kptdev/kpt => ..
 
-replace github.com/kptdev/kpt => github.com/nokia/kpt v1.0.0-beta.31.0.20261211132919-f3a51f2ccac8
-
 require (
 	github.com/go-errors/errors v1.5.1
-	github.com/kptdev/kpt v1.0.2-pre.4.0.20261209174119-be2bb9213af8
-	github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261209174119-be2bb9213af8
+	github.com/kptdev/kpt v1.0.2-pre.4.0.20261211230424-f399cfabf542
+	github.com/kptdev/kpt/api v1.1.1-pre.3
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1

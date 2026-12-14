@@ -116,6 +116,8 @@ github.com/kptdev/kpt v1.0.2-pre.4.0.20261209174119-be2bb9213af8 h1:yp1pI4sWNl9m
 github.com/kptdev/kpt v1.0.2-pre.4.0.20261209174119-be2bb9213af8/go.mod h1:aqHIDRrNy5BVRaHc1mPDJic+zu5IQYTzWyAHQxwy8e0=
 github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261209174119-be2bb9213af8 h1:OEJZDCEC0R3h+SifOxxkhAILeoii3ZAcPr+2oRAKAiw=
 github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261209174119-be2bb9213af8/go.mod h1:NKRM5NXTe8NRbtOF27DogzDQ8we5eXtIRy6gmdlK1Vo=
+github.com/kptdev/kpt v1.0.2-pre.4.0.20261211230424-f399cfabf542 h1:RqE0f/4PrakVBh29jib6Sn0etlQXBOWsE9bUtf/KFGA=
+github.com/kptdev/kpt v1.0.2-pre.4.0.20261211230424-f399cfabf542/go.mod h1:4sMTXlrbyStpp8BwuYG8b01C25XTYRbrZpDKPC6Nv2I=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
 github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
 github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
