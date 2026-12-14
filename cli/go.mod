@@ -1,6 +1,6 @@
 module github.com/kptdev/kpt/cli
 
-go 1.26.11
+go 1.26.12
 
 // TODO: Comment the lines below out when the next version of the module is released.
 // replace github.com/kptdev/kpt/api => ../api
@@ -8,8 +8,8 @@ go 1.26.11
 
 require (
 	github.com/go-errors/errors v1.5.1
-	github.com/kptdev/kpt v1.0.2-pre.4.0.20261211230424-f399cfabf542
-	github.com/kptdev/kpt/api v1.1.1-pre.3
+	github.com/kptdev/kpt v1.0.2-pre.4.0.20261214143117-bdcc3e70248c
+	github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261214143117-bdcc3e70248c
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
@@ -29,7 +29,6 @@ require (
 require (
 	cel.dev/cel-go v0.33.4 // indirect
 	cel.dev/expr v0.25.1 // indirect
-	cloud.google.com/go/compute/metadata v0.7.0 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20230124172434-306776ec8161 // indirect
 	github.com/MakeNowJust/heredoc v1.0.0 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
@@ -41,8 +40,6 @@ require (
 	github.com/cpuguy83/go-md2man/v2 v2.0.7 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/distribution/reference v0.6.0 // indirect
-	github.com/docker/cli v29.7.2+incompatible // indirect
-	github.com/docker/docker-credential-helpers v0.9.3 // indirect
 	github.com/docker/libtrust v0.0.0-20160708172513-aabc10ec26b7 // indirect
 	github.com/emicklei/go-restful/v3 v3.13.0 // indirect
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
@@ -67,7 +64,6 @@ require (
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
-	github.com/google/go-containerregistry v0.22.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
