@@ -168,3 +168,68 @@ func TestUpsertPipelineFunctions(t *testing.T) {
 		assert.Len(t, mutators, 0)
 	})
 }
+
+func TestFunctionTimeoutRoundTrip(t *testing.T) {
+	t.Run("unmarshal preserves timeout and empty stays empty", func(t *testing.T) {
+		const raw = `
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: test
+pipeline:
+  mutators:
+    - image: set-labels:v1
+      timeout: 30s
+    - image: set-namespace:v1
+`
+		kf, err := NewFromString(raw)
+		require.NoError(t, err)
+
+		mutators, found, err := kf.UpsertMap("pipeline").NestedSlice("mutators")
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Len(t, mutators, 2)
+
+		var withTimeout kptfileapi.Function
+		require.NoError(t, mutators[0].As(&withTimeout))
+		assert.Equal(t, "30s", withTimeout.Timeout)
+
+		var withoutTimeout kptfileapi.Function
+		require.NoError(t, mutators[1].As(&withoutTimeout))
+		assert.Empty(t, withoutTimeout.Timeout)
+	})
+
+	t.Run("marshal preserves timeout and omits when empty", func(t *testing.T) {
+		kf := newEmptyKptfile(t)
+		fns := []kptfileapi.Function{
+			{
+				Name:    "set-labels",
+				Image:   "set-labels:v1",
+				Timeout: "30s",
+			},
+			{
+				Name:  "set-namespace",
+				Image: "set-namespace:v1",
+			},
+		}
+
+		require.NoError(t, kf.UpsertMutatorFunctions(fns, 0))
+
+		mutators, _, err := kf.UpsertMap("pipeline").NestedSlice("mutators")
+		require.NoError(t, err)
+		require.Len(t, mutators, 2)
+
+		var gotWithTimeout kptfileapi.Function
+		require.NoError(t, mutators[0].As(&gotWithTimeout))
+		assert.Equal(t, "30s", gotWithTimeout.Timeout)
+		assert.Contains(t, mutators[0].String(), "timeout: 30s")
+
+		var gotWithoutTimeout kptfileapi.Function
+		require.NoError(t, mutators[1].As(&gotWithoutTimeout))
+		assert.Empty(t, gotWithoutTimeout.Timeout)
+		_, hasTimeout, err := mutators[1].NestedString("timeout")
+		require.NoError(t, err)
+		assert.False(t, hasTimeout)
+		assert.NotContains(t, mutators[1].String(), "timeout:")
+	})
+}

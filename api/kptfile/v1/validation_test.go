@@ -25,9 +25,10 @@ import (
 
 func TestKptfileValidate(t *testing.T) {
 	type input struct {
-		name    string
-		kptfile KptFile
-		valid   bool
+		name      string
+		kptfile   KptFile
+		valid     bool
+		wantField string
 	}
 
 	cases := []input{
@@ -148,6 +149,79 @@ func TestKptfileValidate(t *testing.T) {
 			},
 			valid: false,
 		},
+		{
+			name: "pipeline: valid mutator step timeout",
+			kptfile: KptFile{
+				Pipeline: &Pipeline{
+					Mutators: []Function{
+						{
+							Image:   "image",
+							Timeout: "30s",
+						},
+					},
+				},
+			},
+			valid: true,
+		},
+		{
+			name: "pipeline: valid validator step timeout",
+			kptfile: KptFile{
+				Pipeline: &Pipeline{
+					Validators: []Function{
+						{
+							Image:   "image",
+							Timeout: "1m",
+						},
+					},
+				},
+			},
+			valid: true,
+		},
+		{
+			name: "pipeline: invalid step timeout syntax",
+			kptfile: KptFile{
+				Pipeline: &Pipeline{
+					Mutators: []Function{
+						{
+							Image:   "image",
+							Timeout: "not-a-duration",
+						},
+					},
+				},
+			},
+			valid:     false,
+			wantField: "pipeline.mutators[0].timeout",
+		},
+		{
+			name: "pipeline: non-positive zero step timeout",
+			kptfile: KptFile{
+				Pipeline: &Pipeline{
+					Mutators: []Function{
+						{
+							Image:   "image",
+							Timeout: "0s",
+						},
+					},
+				},
+			},
+			valid:     false,
+			wantField: "pipeline.mutators[0].timeout",
+		},
+		{
+			name: "pipeline: negative step timeout",
+			kptfile: KptFile{
+				Pipeline: &Pipeline{
+					Validators: []Function{
+						{
+							Image:   "image",
+							Timeout: "-10s",
+						},
+					},
+				},
+			},
+			valid:     false,
+			wantField: "pipeline.validators[0].timeout",
+		},
 	}
 
 	for _, c := range cases {
@@ -158,6 +232,12 @@ func TestKptfileValidate(t *testing.T) {
 			}
 			if !c.valid && err == nil {
 				t.Fatal("kptfile should not be valid")
+			}
+			if c.wantField != "" {
+				var valErr *ValidateError
+				if assert.ErrorAs(t, err, &valErr) {
+					assert.Equal(t, c.wantField, valErr.Field)
+				}
 			}
 		})
 	}
