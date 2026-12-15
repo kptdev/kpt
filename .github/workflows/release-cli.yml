@@ -48,7 +48,9 @@ jobs:
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
-          version: "~> v2"
+          # Pinned: GoReleaser >= v2.20.3 rejects versions with a "/" (our cli/vX.Y.Z
+          # tags) before --skip=validate is applied. v2.20.0 is the last known good.
+          version: "v2.20.0"
           args: release --skip=validate --verbose -f release/tag/goreleaser.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
