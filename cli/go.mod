@@ -8,8 +8,8 @@ go 1.26.12
 
 require (
 	github.com/go-errors/errors v1.5.1
-	github.com/kptdev/kpt v1.0.2-pre.4.0.20261214143117-bdcc3e70248c
-	github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261214143117-bdcc3e70248c
+	github.com/kptdev/kpt v1.1.1
+	github.com/kptdev/kpt/api v1.1.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
