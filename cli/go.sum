@@ -104,10 +104,10 @@ github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnr
 github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
 github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
-github.com/kptdev/kpt v1.0.2-pre.4.0.20261214143117-bdcc3e70248c h1:HuXfQsaF8UU08/YBK3M0+JlBtMYZds4kanXXaB36pHw=
-github.com/kptdev/kpt v1.0.2-pre.4.0.20261214143117-bdcc3e70248c/go.mod h1:cPpEmT5/qjNgz5s0USvcVLG3S+MD7rvybhAMpUBXDyc=
-github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261214143117-bdcc3e70248c h1:NxOdAFW8f9aSryVyOOWKqtDKZj4nmYg481rmQ1b/ZwY=
-github.com/kptdev/kpt/api v1.1.1-pre.3.0.20261214143117-bdcc3e70248c/go.mod h1:NKRM5NXTe8NRbtOF27DogzDQ8we5eXtIRy6gmdlK1Vo=
+github.com/kptdev/kpt v1.1.1 h1:3fI0KxHzaFItINrUTMWevMdb3uLnV5vbNAiv7x4cLsQ=
+github.com/kptdev/kpt v1.1.1/go.mod h1:re4CY6dK98d0QW7DzvzLi0+AgCA657p+IObfoRZ3Fmo=
+github.com/kptdev/kpt/api v1.1.1 h1:xYfuuaYGGUDS0gCmHf30QSy2a1pBE54zDmdlYf1REbA=
+github.com/kptdev/kpt/api v1.1.1/go.mod h1:NKRM5NXTe8NRbtOF27DogzDQ8we5eXtIRy6gmdlK1Vo=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
 github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
 github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
