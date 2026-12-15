@@ -4,21 +4,19 @@ linkTitle: "wasm"
 
 weight: 4
 description: >
-    Manage WASM modules as OCI images.
+    Deprecated. kpt no longer supports WASM functions.
 menu:
   main:
     parent: "alpha"
 ---
 
 <!--mdtogo:Short
-    Manage WASM modules as OCI images.
+    Deprecated. kpt no longer supports WASM functions.
 -->
 
 <!--mdtogo:Long-->
-Use `kpt alpha wasm push` and `kpt alpha wasm pull` to transfer WASM modules
-as OCI images.
-
-kpt previously supported running WebAssembly (WASM) functions. The WASM function
-runtime has been removed.
+The `kpt alpha wasm` command group is deprecated. kpt no longer supports
+WebAssembly (WASM) functions. Both `kpt alpha wasm push` and
+`kpt alpha wasm pull` return an error.
 <!--mdtogo-->
 {{< listdocs >}}
