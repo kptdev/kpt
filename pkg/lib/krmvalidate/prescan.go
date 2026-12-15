@@ -316,15 +316,10 @@ func reachableDirectSubpackages(fsys filesys.FileSystem, p *pkg.Pkg, children ma
 	return subpkgs, nil
 }
 
-// reachableKptfileDirs returns the directory of every Kptfile the fn
-// commands' real reader (IncludeSubpackages: true) can reach from
-// rootPath, so .krmignore is honored with kyaml's exact semantics.
-// The reader consults FileSkipFunc only for files .krmignore did not
-// exclude, so recording Kptfile paths there finds the reachable ones
-// without parsing them. An empty, comment-only or invalid Kptfile is
-// therefore still reported when it is reachable, and never read when it
-// is ignored. Returns nil on any read error, meaning "don't prune": the
-// per-package reads that follow surface the real error.
+// reachableKptfileDirs returns the directories of the Kptfiles the fn
+// commands' reader can reach, so .krmignore keeps kyaml's semantics:
+// FileSkipFunc sees only non-excluded files, so an ignored Kptfile is
+// never read, and nil means "don't prune" so real errors surface below.
 func reachableKptfileDirs(fsys filesys.FileSystem, rootPath string) map[string]bool {
 	dirs := map[string]bool{}
 	_, err := (&kio.LocalPackageReader{
