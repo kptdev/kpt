@@ -70,6 +70,9 @@ func NewRunner(ctx context.Context, parent string) *Runner {
 	c.Flags().BoolVar(&r.RunnerOptions.AllowWasm, "allow-alpha-wasm", r.RunnerOptions.AllowWasm,
 		"allow wasm to be used during pipeline execution.")
 	_ = c.Flags().MarkDeprecated("allow-alpha-wasm", "support for WASM functions has been removed from kpt")
+	c.Flags().DurationVar(&r.RunnerOptions.Timeout, "timeout", 0,
+		"maximum time the whole pipeline is allowed to run, e.g. 30s or 10m. "+
+			"When it is not set, each function is allowed to run for 5m.")
 	cmdutil.FixDocs("kpt", parent, c)
 	r.Command = c
 	return r
@@ -101,6 +104,9 @@ func (r *Runner) InitDefaults() {
 }
 
 func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
+	if err := r.RunnerOptions.ValidateTimeout(); err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		// no pkg path specified, default to current working dir
 		wd, err := os.Getwd()
