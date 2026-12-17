@@ -121,22 +121,20 @@ OpenAPI schema. So rather than performing a text-based merge, kpt leverages the
 common structure of KRM resources.
 
 ##### Resource identity
-In order to perform a per-resource merge, kpt needs to be able to match a resource in
-the local package with the same resource in the upstream version of the package. It does
-this matching based on the identity of a resource, which is the combination of group,
-kind, name and namespace. So in our wordpress example, the identity of the`Deployment`
-resource is:
-```
-group: apps
-kind: Deployment
-name: wordpress
-namespace: ""
-```
-Changing the name and/or namespace of a resource is a pretty common way to customize
-a package. In order to make sure this doesn't create problems during merge, kpt will
-automatically adding the `# kpt-merge: <namespace>/<name>` comment on the `metadata`
-field of every resource when getting or updating a package. An example is the `Deployment`
-resource from the wordpress package:
+
+kpt merges each package separately. Within a package, two resources match when
+they have the same package-relative file path, API group, kind, namespace, and
+name. For example, *config.yaml* and *plain/config.yaml* are different paths.
+If *plain/* contains a *Kptfile*, kpt reads its resources as a separate package.
+
+When kpt adds a `# kpt-merge: <namespace>/<name>` comment to `metadata`, it
+records the original namespace and name. kpt uses these values to match a
+resource even if you customize either field locally. Without a valid merge
+comment, kpt uses the current namespace and name. The comment does not track
+file moves.
+
+In this example, the original name is *wordpress* and the namespace is empty.
+
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
