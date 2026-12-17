@@ -124,8 +124,8 @@ common structure of KRM resources.
 
 kpt merges each package separately. Within a package, two resources match when
 they have the same package-relative file path, API group, kind, namespace, and
-name. For example, `config.yaml` and `plain/config.yaml` are different paths.
-If `plain/` contains a `Kptfile`, kpt reads its resources as a separate package.
+name. For example, *config.yaml* and *plain/config.yaml* are different paths.
+If *plain/* contains a *Kptfile*, kpt reads its resources as a separate package.
 
 When kpt adds a `# kpt-merge: <namespace>/<name>` comment to `metadata`, it
 records the original namespace and name. kpt uses these values to match a
@@ -133,7 +133,7 @@ resource even if you customize either field locally. Without a valid merge
 comment, kpt uses the current namespace and name. The comment does not track
 file moves.
 
-In this example, the original name is `wordpress` and the namespace is empty.
+In this example, the original name is *wordpress* and the namespace is empty.
 
 ```yaml
 apiVersion: apps/v1
