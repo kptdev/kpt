@@ -385,13 +385,18 @@ $ git commit -am "Updated packages to latest"
 
 ### Resource Identity
 
-Resources are matched across versions using their identity:
-- **Group** (e.g., `apps`, `v1`)
-- **Kind** (e.g., `Deployment`)
-- **Name** (metadata.name)
-- **Namespace** (metadata.namespace)
+The `resource-merge` strategy matches resources within each package by file path,
+API group, kind, namespace, and name. Paths are relative to the package root.
+A subdirectory belongs to the same package until it has its own `Kptfile`.
 
-When you rename or move a resource, kpt adds a `# kpt-merge` comment to help track identity across updates.
+The `# kpt-merge: <namespace>/<name>` comment on `metadata` preserves the
+original namespace and name for matching after a local rename. The file path
+still has to match.
+
+For example, suppose you edit a ConfigMap in `config.yaml` and upstream moves
+it to `plain/config.yaml`. Even if both copies have the same merge comment,
+kpt can keep your edited copy at the old path and add the upstream copy at
+the new path. Check both files before applying the package.
 
 ### Merge Keys
 
