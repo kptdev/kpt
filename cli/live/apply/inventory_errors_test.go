@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/cli-utils/pkg/apis/actuation"
@@ -96,4 +97,39 @@ func TestExplainInventoryApplyErrorsClosesAfterCancellation(t *testing.T) {
 	cancel()
 	_, open := <-printable
 	require.False(t, open)
+}
+
+func TestExplainInventoryApplyErrorsPreservesOtherEvents(t *testing.T) {
+	events := make(chan event.Event, 2)
+	other := event.Event{Type: event.ErrorType}
+	events <- other
+	applied := event.Event{Type: event.ApplyType}
+	events <- applied
+	close(events)
+
+	printable := explainInventoryApplyErrors(t.Context(), events)
+	require.Equal(t, other, <-printable)
+	require.Equal(t, applied, <-printable)
+	_, open := <-printable
+	require.False(t, open)
+}
+
+func TestExplainInventoryErrorPreservesUnexpectedStatus(t *testing.T) {
+	err := &inventory.PolicyPreventedActuationError{Status: inventory.Match}
+	require.Same(t, err, explainInventoryError(err))
+}
+
+func TestExplainInventoryApplyErrorsCancelsBlockedSend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		events := make(chan event.Event)
+		printable := explainInventoryApplyErrors(ctx, events)
+		events <- event.Event{Type: event.ApplyType}
+		synctest.Wait()
+
+		cancel()
+		synctest.Wait()
+		_, open := <-printable
+		require.False(t, open)
+	})
 }
