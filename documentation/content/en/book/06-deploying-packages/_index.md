@@ -80,7 +80,7 @@ resources is when the progress deadline is exceeded.
 ### Dependency ordering
 
 kpt orders resources by kind and dependency. When a package includes a
-Namespace or a CustomResourceDefinition, kpt applies it before the resources
+`Namespace` or a `CustomResourceDefinition`, kpt applies it before the resources
 that depend on it. Use the `config.kubernetes.io/depends-on` annotation to
 express other ordering requirements, regardless of where manifests are stored
 in the package.
@@ -205,7 +205,7 @@ kpt live apply storefront
 One inventory can track resources in multiple namespaces. Set
 `metadata.namespace` on each namespaced resource to choose where it is applied.
 When the field is omitted, kpt uses the namespace from the selected Kubernetes
-context. Include the Namespace manifests in the package if those namespaces
+context. Include the `Namespace` manifests in the package if those namespaces
 need to be created during apply.
 
 The namespace of the `ResourceGroup` determines where kpt stores the inventory.
