@@ -48,23 +48,27 @@ When the updated package is applied, `config-map-2` is applied to the cluster an
 
 #### Removing a subpackage
 
-Pruning is scoped to the inventory of the package being applied. If you deployed
-the subpackage only through the parent, remove the subpackage directory and
-reapply the parent to prune the child's resources.
+Check which inventory tracks the resources before deleting a subpackage.
+For example, if you only ran `kpt live apply parent`, the resources in
+`parent/child` belong to the parent's inventory. Remove the child directory
+and run `kpt live apply parent` again to prune those resources.
 
-Use `kpt live destroy` only for a subpackage that you deployed separately with
-its own inventory. Use the subpackage's original inventory and the same cluster
-context, and run destroy before deleting the subpackage directory:
+If you applied `parent/child` separately with its own inventory, reapplying
+the parent does not prune resources tracked only by the child. In the original
+cluster context, preview what the child's inventory would delete:
 
 ```shell
-kpt live destroy path/to/parent/child
+kpt live destroy parent/child --dry-run
 ```
 
-Check that the command succeeds before removing the local files. If you already
-removed the directory, restore the child's `Kptfile` and its original
-`resourcegroup.yaml`, if it used one, then run the same destroy command. If the
-inventory was stored in the `Kptfile`, restoring that file is enough.
-The resource manifests can stay deleted.
+Review the output. If it lists the resources you intend to delete, run
+`kpt live destroy parent/child` and wait for it to succeed before removing
+the directory.
+
+If you already deleted the directory, restore the child's original `Kptfile`
+and, if the inventory was stored separately, its original `resourcegroup.yaml`.
+Then follow the same preview and destroy steps. You don't need to restore
+the resource manifests or run `kpt live init` again.
 
 ### Reconcile Status
 
