@@ -100,7 +100,7 @@ internally. Timeout is 20 minutes.
 make lint
 ```
 
-Runs golangci-lint v2.11.4. If already installed locally with matching version, uses it; otherwise downloads and runs via `go run`.
+Runs golangci-lint at the version set by `GOLANGCI_LINT_VERSION` in [make/info.mk](./make/info.mk). If already installed locally with matching version, uses it; otherwise downloads and runs via `go run`.
 
 ### Code Generation & Formatting
 

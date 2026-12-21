@@ -82,38 +82,35 @@ repo_pr_target() {
   fi
 }
 
-# Return repos filtered by --repo flag
+# Return repos filtered by --repo flag. Repos whose .go-upgrade.conf is
+# invalid are left out (the failure is already recorded).
 active_repos() {
   for entry in "${REPOS[@]}"; do
     local name
     name="$(repo_name "$entry")"
+    [[ "${CONF_STATE[$name]:-}" == invalid ]] && continue
     if [[ -z "$FILTER_REPO" || "$name" == "$FILTER_REPO" ]]; then
       echo "$entry"
     fi
   done
 }
 
-# --- Exclusion checks ---
-is_excluded_module() {
-  local mod_path="$1"
-  for pattern in "${EXCLUDE_MODULES[@]}"; do
-    # shellcheck disable=SC2053
-    if [[ "$mod_path" == $pattern ]]; then
-      return 0
-    fi
-  done
-  return 1
-}
+# --- Exclusion checks (from each repo's .go-upgrade.conf) ---
+# $1 is the module path relative to the workspace, e.g. "porch/api".
+is_excluded_module() { module_in_conf_list "$1" CONF_EXCLUDE_MODULE; }
+
+# Modules whose go directive is left unchanged by go-version (still verified).
+is_go_version_pinned() { module_in_conf_list "$1" CONF_PIN_GO; }
 
 is_excluded_dep() {
-  local repo="$1" dep="$2"
+  local repo="$1" dep="$2" d
   for d in "${EXCLUDE_DEPS_GLOBAL[@]+"${EXCLUDE_DEPS_GLOBAL[@]}"}"; do
     [[ "$dep" == "$d" || "$dep" == "$d/"* ]] && return 0
   done
-  local repo_exclusions="${EXCLUDE_DEPS_REPO[$repo]:-}"
-  for d in $repo_exclusions; do
+  while IFS= read -r d; do
+    [[ -z "$d" ]] && continue
     [[ "$dep" == "$d" || "$dep" == "$d/"* ]] && return 0
-  done
+  done <<< "${CONF_EXCLUDE_DEP[$repo]:-}"
   return 1
 }
 

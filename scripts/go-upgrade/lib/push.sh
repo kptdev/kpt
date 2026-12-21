@@ -81,6 +81,13 @@ cmd_push() {
         commit_msg="Upgrade Go to ${TARGET_GO_VERSION}"
         pr_title="Upgrade Go to ${TARGET_GO_VERSION}"
         pr_body_items="- Go version bumped to \`${TARGET_GO_VERSION}\`"
+        # go-version also bumps golangci-lint when it is behind.
+        if (cd "$dir" && git --no-pager diff --cached -U0 | grep -qE '^\+GOLANGCI_LINT_VERSION'); then
+          commit_msg="Upgrade Go to ${TARGET_GO_VERSION} and golangci-lint to ${TARGET_GOLANGCI_LINT_VERSION}"
+          pr_title="$commit_msg"
+          pr_body_items+="
+- golangci-lint version bumped to \`${TARGET_GOLANGCI_LINT_VERSION}\`"
+        fi
         ;;
       lint-version)
         commit_msg="Upgrade golangci-lint to ${TARGET_GOLANGCI_LINT_VERSION}"
