@@ -19,9 +19,9 @@
 #
 # See README.md for full documentation.
 
-# Require bash >= 4 (associative arrays are used throughout the utility).
-if ((BASH_VERSINFO[0] < 4)); then
-  echo "[ERR] bash >= 4 is required (found ${BASH_VERSION}). Please install a newer bash and ensure it's first in PATH." >&2
+# Require bash >= 4.3 (associative arrays and namerefs are used throughout).
+if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 3))); then
+  echo "[ERR] bash >= 4.3 is required (found ${BASH_VERSION}). Please install a newer bash and ensure it's first in PATH." >&2
   exit 1
 fi
 

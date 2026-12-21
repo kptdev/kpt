@@ -5,7 +5,7 @@ Upgrades Go and golangci-lint in krm-functions-sdk, kpt, krm-functions-catalog a
 ## Before you start
 
 1. Fork the four repos to your GitHub account.
-2. Install `go`, `jq`, `curl` and `gh`, and check that `git clone` works over SSH.
+2. Install bash 4.3 or newer (macOS ships 3.2: `brew install bash`), `go`, `jq`, `curl` and `gh`, and check that `git clone` works over SSH.
 3. Set your GitHub user (or org) for this shell:
 
    ```bash

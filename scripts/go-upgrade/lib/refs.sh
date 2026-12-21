@@ -141,10 +141,16 @@ rewrite_version_lines() {
   local last_nl=true
   if [[ -n "$(tail -c1 "$file")" ]]; then last_nl=false; fi
 
+  # Callers use "|| true", which disables errexit in here, so every step that
+  # can fail is checked explicitly.
   local tmp
-  tmp="$(mktemp "${file}.go-upgrade.XXXXXX")"
+  if ! tmp="$(mktemp "${file}.go-upgrade.XXXXXX")"; then
+    err "  ${where}: cannot create a temporary file"
+    record_failure "rewrite: ${where} left unchanged"
+    return 1
+  fi
   local line lineno=0
-  {
+  if ! {
     while IFS= read -r line || [[ -n "$line" ]]; do
       lineno=$((lineno + 1))
       if (( lineno > 1 )); then printf '\n'; fi
@@ -154,7 +160,12 @@ rewrite_version_lines() {
       printf '%s' "$line"
     done < "$file"
     if [[ "$last_nl" == true && $lineno -gt 0 ]]; then printf '\n'; fi
-  } > "$tmp"
+  } > "$tmp"; then
+    rm -f "$tmp"
+    err "  ${where}: cannot write the temporary file"
+    record_failure "rewrite: ${where} left unchanged"
+    return 1
+  fi
 
   local removed added at_target=0
   removed=$(diff "$file" "$tmp" | grep -c '^<' || true)
@@ -171,8 +182,14 @@ rewrite_version_lines() {
     record_failure "rewrite: ${where} left unchanged"
     return 1
   fi
-  # cat preserves the original file's mode and ownership.
-  cat "$tmp" > "$file"
+  # cat preserves the original file's mode and ownership. The write is
+  # compared afterwards so a short write (e.g. disk full) is never missed.
+  if ! cat "$tmp" > "$file" || ! cmp -s "$tmp" "$file"; then
+    rm -f "$tmp"
+    err "  ${where}: writing the file failed; it may be incomplete (the next run resets the workspace)"
+    record_failure "rewrite: ${where} write failed"
+    return 1
+  fi
   rm -f "$tmp"
   return 0
 }
