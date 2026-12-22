@@ -19,9 +19,9 @@
 #
 # See README.md for full documentation.
 
-# Require bash >= 4 (associative arrays are used throughout the utility).
-if ((BASH_VERSINFO[0] < 4)); then
-  echo "[ERR] bash >= 4 is required (found ${BASH_VERSION}). Please install a newer bash and ensure it's first in PATH." >&2
+# Require bash >= 4.3 (associative arrays and namerefs are used throughout).
+if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 3))); then
+  echo "[ERR] bash >= 4.3 is required (found ${BASH_VERSION}). Please install a newer bash and ensure it's first in PATH." >&2
   exit 1
 fi
 
@@ -34,6 +34,8 @@ source "${SCRIPT_DIR}/config.env"
 source "${SCRIPT_DIR}/lib/common.sh"
 source "${SCRIPT_DIR}/lib/workspace.sh"
 source "${SCRIPT_DIR}/lib/verify.sh"
+source "${SCRIPT_DIR}/lib/repoconf.sh"
+source "${SCRIPT_DIR}/lib/refs.sh"
 source "${SCRIPT_DIR}/lib/versions.sh"
 source "${SCRIPT_DIR}/lib/deps.sh"
 source "${SCRIPT_DIR}/lib/push.sh"
@@ -52,11 +54,11 @@ usage() {
 Usage: $(basename "$0") <subcommand> [options]
 
 Subcommands:
-  go-version      Bump Go version in all go.mod files, tidy, and build
+  go-version      Bump Go (go.mod + refs in .go-upgrade.conf) and golangci-lint, verify, audit
   lint-version    Bump golangci-lint version in all Makefiles
   cross-deps      Upgrade cross-repository dependencies to latest published version
   generate-docs   Generate/sync Hugo doc pages in krm-functions-catalog
-  all             Run go-version + lint-version + cross-deps in sequence
+  all             Run go-version (includes golangci-lint) then cross-deps
   push            Create branch, commit, push, and raise PR for pending changes
 
 Options:
@@ -68,8 +70,13 @@ Options:
                 (go-version, lint-version, cross-deps, generate-docs, all). Default: all
 
 Environment:
-  FORK_OWNER    Override fork owner (default: Nordix). Used to derive clone URLs.
+  FORK_OWNER    Required. GitHub user or org that holds your forks.
                 Example: FORK_OWNER=myuser ./upgrade.sh go-version
+  GO_UPGRADE_CONF_DIR
+                Read <dir>/<repo>.conf instead of each repo's .go-upgrade.conf
+                (to test a config change before its PR merges).
+  GO_VERSION_SKIP_IMAGE_CHECK
+                Set to true to skip registry checks for image tags.
 
 Configuration: config.env
 EOF
@@ -139,6 +146,11 @@ parse_args() {
 # --- Main ---
 main() {
   parse_args "$@"
+  if [[ -z "$FORK_OWNER" ]]; then
+    err "FORK_OWNER is not set. Set it to the GitHub user or org that holds your forks:"
+    err "  FORK_OWNER=myuser $(basename "$0") $*"
+    exit 1
+  fi
   check_deps
 
   log "=== Go Upgrade Utility ==="
@@ -163,6 +175,7 @@ main() {
   ensure_workspace
   FILTER_REPO="$orig_filter"
   ensure_clean_state
+  load_repo_confs
 
   local push_done=false
   case "$SUBCOMMAND" in
@@ -171,8 +184,8 @@ main() {
     cross-deps)    cmd_cross_deps ;;
     generate-docs) cmd_generate_docs ;;
     all)
+      # go-version also bumps golangci-lint.
       cmd_go_version
-      cmd_lint_version
       cmd_cross_deps
       ;;
     push)
