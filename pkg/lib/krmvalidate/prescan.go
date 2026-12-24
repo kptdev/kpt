@@ -275,7 +275,19 @@ func scanTree(fsys filesys.FileSystem, pkgPath string, matchGlob []string, honor
 // (see reachableKptfileDirs). It is built once per scan. It returns nil,
 // meaning "use DirectSubpackages", when the reachability walk failed.
 func reachableChildIndex(fsys filesys.FileSystem, rootPath string) map[string][]string {
-	reachable := reachableKptfileDirs(fsys, rootPath)
+	return childIndex(rootPath, reachableKptfileDirs(fsys, rootPath))
+}
+
+// flatReachableChildIndex is reachableChildIndex for the live commands'
+// flat reader (see flatReachableKptfileDirs), which applies only the root
+// .krmignore, to every path below rootPath.
+func flatReachableChildIndex(fsys filesys.FileSystem, rootPath string) map[string][]string {
+	return childIndex(rootPath, flatReachableKptfileDirs(fsys, rootPath))
+}
+
+// childIndex maps each reachable Kptfile dir to its closest reachable
+// ancestor (rootPath if none). Returns nil if reachable is nil.
+func childIndex(rootPath string, reachable map[string]bool) map[string][]string {
 	if reachable == nil {
 		return nil
 	}
@@ -321,22 +333,40 @@ func reachableDirectSubpackages(fsys filesys.FileSystem, p *pkg.Pkg, children ma
 // FileSkipFunc sees only non-excluded files, so an ignored Kptfile is
 // never read, and nil means "don't prune" so real errors surface below.
 func reachableKptfileDirs(fsys filesys.FileSystem, rootPath string) map[string]bool {
-	dirs := map[string]bool{}
-	_, err := (&kio.LocalPackageReader{
+	return collectReachableKptfileDirs(&kio.LocalPackageReader{
 		PackagePath:        rootPath,
 		PackageFileName:    kptfilev1.KptFileName,
 		IncludeSubpackages: true,
-		MatchFilesGlob:     []string{kptfilev1.KptFileName},
-		FileSystem:         filesys.FileSystemOrOnDisk{FileSystem: fsys},
-		FileSkipFunc: func(relPath string) bool {
-			if filepath.Base(relPath) == kptfilev1.KptFileName {
-				dirs[filepath.Join(rootPath, filepath.Dir(relPath))] = true
-			}
-			// Skip the read: only reachability matters here.
-			return true
-		},
-	}).Read()
-	if err != nil {
+	}, fsys, rootPath)
+}
+
+// flatReachableKptfileDirs is reachableKptfileDirs for the live commands'
+// flat reader (pkg/live's ResourceGroupPathManifestReader): no
+// PackageFileName, so subpackage .krmignore files are never read and the
+// root .krmignore covers every path below rootPath. A root rule such as
+// `sub/testdata/` therefore hides sub/testdata/fixture/Kptfile here,
+// exactly as it does for the real live reader.
+func flatReachableKptfileDirs(fsys filesys.FileSystem, rootPath string) map[string]bool {
+	return collectReachableKptfileDirs(&kio.LocalPackageReader{
+		PackagePath: rootPath,
+	}, fsys, rootPath)
+}
+
+// collectReachableKptfileDirs runs r over rootPath, recording the dir of
+// every Kptfile r does not exclude via .krmignore, without reading any of
+// them. Returns nil on any read error.
+func collectReachableKptfileDirs(r *kio.LocalPackageReader, fsys filesys.FileSystem, rootPath string) map[string]bool {
+	dirs := map[string]bool{}
+	r.MatchFilesGlob = []string{kptfilev1.KptFileName}
+	r.FileSystem = filesys.FileSystemOrOnDisk{FileSystem: fsys}
+	r.FileSkipFunc = func(relPath string) bool {
+		if filepath.Base(relPath) == kptfilev1.KptFileName {
+			dirs[filepath.Join(rootPath, filepath.Dir(relPath))] = true
+		}
+		// Skip the read: only reachability matters here.
+		return true
+	}
+	if _, err := r.Read(); err != nil {
 		return nil
 	}
 	return dirs
@@ -380,6 +410,11 @@ func collectOptedIn(fsys filesys.FileSystem, pkgPath string) (optedIn map[string
 		return nil, nil, err
 	}
 
+	// Resolve subpackages from the Kptfiles the live flat reader can
+	// reach, so a Kptfile under a dir the root .krmignore excludes is
+	// never read (DirectSubpackages would parse it and fail).
+	reachableChildren := flatReachableChildIndex(fsys, pkgPath)
+
 	var walk func(p *pkg.Pkg) error
 	walk = func(p *pkg.Pkg) error {
 		dir := p.UniquePath.String()
@@ -390,7 +425,13 @@ func collectOptedIn(fsys filesys.FileSystem, pkgPath string) (optedIn map[string
 		optedIn[dir] = PackageOptedIn(kf)
 		pkgPaths = append(pkgPaths, dir)
 
-		subpkgs, subErr := p.DirectSubpackages()
+		var subpkgs []*pkg.Pkg
+		var subErr error
+		if reachableChildren != nil {
+			subpkgs, subErr = reachableDirectSubpackages(fsys, p, reachableChildren)
+		} else {
+			subpkgs, subErr = p.DirectSubpackages()
+		}
 		if subErr != nil {
 			return subErr
 		}

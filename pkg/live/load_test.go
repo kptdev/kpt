@@ -388,6 +388,42 @@ metadata:
 		assert.Len(t, objMetas, 1)
 		assert.Equal(t, "test-deployment", objMetas[0].Name)
 	})
+
+	// #4898: a Kptfile under a dir the root .krmignore excludes must not
+	// be read by the pre-scan, including a dir inside a subpackage, since
+	// live's flat reader applies the root .krmignore everywhere below it.
+	for name, ignore := range map[string]string{
+		"root testdata/":            "testdata/",
+		"testdata/ inside a subpkg": "subpkg/testdata/",
+	} {
+		t.Run("old-schema Kptfile under "+name+" in .krmignore is not read", func(t *testing.T) {
+			tf := cmdtesting.NewTestFactory().WithNamespace("foo")
+			defer tf.Cleanup()
+
+			rootPkg := pkgbuilder.NewRootPkg().
+				WithKptfile(pkgbuilder.NewKptfile()).
+				WithRGFile(rgFile).
+				WithFile("deployment.yaml", deploymentA).
+				WithFile(".krmignore", ignore+"\n").
+				WithSubPackages(pkgbuilder.NewSubPkg("subpkg").WithKptfile())
+			dir := rootPkg.ExpandPkg(t, nil)
+			defer func() { _ = os.RemoveAll(dir) }()
+
+			fixture := filepath.Join(dir, filepath.FromSlash(ignore), "fixture")
+			assert.NoError(t, os.MkdirAll(fixture, 0o700))
+			assert.NoError(t, os.WriteFile(filepath.Join(fixture, kptfilev1.KptFileName),
+				[]byte("apiVersion: kpt.dev/v1alpha1\nkind: Kptfile\nmetadata:\n  name: fixture\n"), 0o600))
+
+			var buf bytes.Buffer
+			objs, _, err := Load(fake.CtxWithDefaultPrinter(), tf, dir, &buf)
+			if assert.NoError(t, err) {
+				objMetas := object.UnstructuredSetToObjMetadataSet(objs)
+				if assert.Len(t, objMetas, 1) {
+					assert.Equal(t, "test-deployment", objMetas[0].Name)
+				}
+			}
+		})
+	}
 }
 
 func TestLoad_StdIn(t *testing.T) {
