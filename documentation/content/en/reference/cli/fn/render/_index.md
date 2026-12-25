@@ -75,6 +75,11 @@ PKG_PATH:
   2. unwrap: output resources are written to stdout, in multi-object yaml format.
   3. OUT_DIR_PATH: output resources are written to provided directory.
      The provided directory must not already exist.
+  With --output, use --exclude-api-version, --exclude-kind, --exclude-name,
+  --exclude-namespace, --exclude-annotations or --exclude-labels to omit
+  resources that match all specified criteria. Use key=value for annotations
+  and labels and repeat the flag to match multiple keys. Exclusions apply
+  after all functions have run.
 
 --results-dir:
   Path to a directory to write structured results. Directory will be created if
@@ -214,6 +219,11 @@ $ kpt fn render my-package-dir
 ```shell
 # Render the package in current directory and write output resources to another DIR
 $ kpt fn render -o path/to/dir
+```
+
+```shell
+# Render the current package without writing Kptfiles to the output directory
+$ kpt fn render --exclude-kind Kptfile --output out .
 ```
 
 ```shell
