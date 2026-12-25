@@ -22,9 +22,11 @@ import (
 	"io"
 	"os"
 
+	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"github.com/kptdev/kpt/api/runneroptions"
 	"github.com/kptdev/kpt/cli/fn/imagepullpolicy"
 	docs "github.com/kptdev/kpt/internal/docs/generated/fndocs"
+	fnruntime "github.com/kptdev/kpt/pkg/fn/runtime"
 	"github.com/kptdev/kpt/pkg/lib/celenv"
 	"github.com/kptdev/kpt/pkg/lib/kptops"
 	argsutil "github.com/kptdev/kpt/pkg/lib/util/args"
@@ -33,6 +35,7 @@ import (
 	"github.com/kptdev/kpt/pkg/printer"
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
+	"sigs.k8s.io/kustomize/kyaml/kio"
 )
 
 // NewRunner returns a command runner
@@ -55,6 +58,12 @@ func NewRunner(ctx context.Context, parent string) *Runner {
 		"path to a directory to save function results")
 	c.Flags().StringVarP(&r.dest, "output", "o", "",
 		fmt.Sprintf("output resources are written to provided location. Allowed values: %s|%s|<OUT_DIR_PATH>", cmdutil.Stdout, cmdutil.Unwrap))
+	c.Flags().StringVar(&r.exclusion.APIVersion, "exclude-api-version", "", "exclude resources with this apiVersion from output")
+	c.Flags().StringVar(&r.exclusion.Kind, "exclude-kind", "", "exclude resources with this kind from output")
+	c.Flags().StringVar(&r.exclusion.Name, "exclude-name", "", "exclude resources with this name from output")
+	c.Flags().StringVar(&r.exclusion.Namespace, "exclude-namespace", "", "exclude resources in this namespace from output")
+	c.Flags().StringToStringVar(&r.exclusion.Annotations, "exclude-annotations", nil, "exclude resources with these annotations from output (key=value)")
+	c.Flags().StringToStringVar(&r.exclusion.Labels, "exclude-labels", nil, "exclude resources with these labels from output (key=value)")
 
 	imagePullPolicy := imagepullpolicy.NewFlag(&r.RunnerOptions.ImagePullPolicy)
 	c.Flags().Var(imagePullPolicy, "image-pull-policy",
@@ -87,6 +96,7 @@ type Runner struct {
 	pkgPath        string
 	resultsDirPath string
 	dest           string
+	exclusion      kptfilev1.Selector
 	Command        *cobra.Command
 	ctx            context.Context
 
@@ -106,6 +116,9 @@ func (r *Runner) InitDefaults() {
 func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 	if err := r.RunnerOptions.ValidateTimeout(); err != nil {
 		return err
+	}
+	if r.dest == "" && !r.exclusion.IsEmpty() {
+		return fmt.Errorf("--exclude-* flags require --output")
 	}
 	if len(args) == 0 {
 		// no pkg path specified, default to current working dir
@@ -161,6 +174,22 @@ func (r *Runner) runE(_ *cobra.Command, _ []string) error {
 	}
 	if _, err := executor.Execute(r.ctx); err != nil {
 		return err
+	}
+
+	// Filter only after rendering so the pipeline still has access to its function configs.
+	if !r.exclusion.IsEmpty() {
+		rw := kio.ByteReadWriter{Reader: &outContent, Writer: &outContent, KeepReaderAnnotations: true}
+		resources, err := rw.Read()
+		if err != nil {
+			return err
+		}
+		resources, err = fnruntime.SelectInput(resources, nil, []kptfilev1.Selector{r.exclusion}, nil)
+		if err != nil {
+			return err
+		}
+		if err := rw.Write(resources); err != nil {
+			return err
+		}
 	}
 
 	return cmdutil.WriteFnOutput(r.dest, outContent.String(), false, printer.FromContextOrDie(r.ctx).OutStream())
