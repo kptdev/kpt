@@ -1,4 +1,4 @@
-// Copyright 2020 The kpt Authors
+// Copyright 2020,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -81,6 +81,19 @@ func TestPathManifestReader_Read(t *testing.T) {
 					Namespace: "test-namespace",
 				},
 			},
+		},
+		"Namespace on a cluster-scoped resource identifies the resource": {
+			manifests: map[string]string{
+				"resources.yaml": podA + `
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: controller
+  namespace: test-namespace
+`,
+			},
+			expectedErrMsg: `ClusterRole/controller: resource is cluster-scoped but has a non-empty namespace "test-namespace"`,
 		},
 		"Function config resources are not ignored": {
 			manifests: map[string]string{

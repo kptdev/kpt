@@ -1,4 +1,4 @@
-// Copyright 2020 The kpt Authors
+// Copyright 2020,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -17,12 +17,17 @@ package live
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 
 	rgfilev1alpha1 "github.com/kptdev/kpt/api/resourcegroup/v1alpha1"
 	schema "github.com/kptdev/kpt/api/schema/v1"
 	pathutil "github.com/kptdev/kpt/pkg/lib/util/path"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/cli-utils/pkg/inventory"
 	"sigs.k8s.io/cli-utils/pkg/manifestreader"
+	"sigs.k8s.io/cli-utils/pkg/object"
 	"sigs.k8s.io/kustomize/kyaml/kio"
 	"sigs.k8s.io/kustomize/kyaml/kio/filters"
 	"sigs.k8s.io/kustomize/kyaml/kio/kioutil"
@@ -80,8 +85,37 @@ func (r *ResourceGroupPathManifestReader) Read() ([]*unstructured.Unstructured, 
 	}
 
 	objs = filterLocalConfig(objs)
-	err = manifestreader.SetNamespaces(r.Mapper, objs, r.Namespace, r.EnforceNamespace)
-	return objs, err
+	return objs, setNamespaces(r.ReaderOptions, objs)
+}
+
+func setNamespaces(opts manifestreader.ReaderOptions, objs []*unstructured.Unstructured) error {
+	err := manifestreader.SetNamespaces(opts.Mapper, objs, opts.Namespace, opts.EnforceNamespace)
+	if err == nil {
+		return nil
+	}
+
+	// cli-utils returns a plain error with only the namespace. Look up the
+	// offending resource only on this error path, including CRDs in the input.
+	namespace, ok := strings.CutPrefix(err.Error(), "resource is cluster-scoped but has a non-empty namespace ")
+	if !ok {
+		return err
+	}
+	var crds []*unstructured.Unstructured
+	for _, obj := range objs {
+		if object.IsCRD(obj) {
+			crds = append(crds, obj)
+		}
+	}
+	for _, obj := range objs {
+		if strconv.Quote(obj.GetNamespace()) != namespace || inventory.IsInventoryObject(obj) {
+			continue
+		}
+		scope, lookupErr := object.LookupResourceScope(obj, crds, opts.Mapper)
+		if lookupErr == nil && scope == meta.RESTScopeRoot {
+			return fmt.Errorf("%s/%s: %w", obj.GetKind(), obj.GetName(), err)
+		}
+	}
+	return err
 }
 
 // removeAnnotations removes the specified kioutil annotations from the resource.

@@ -76,8 +76,7 @@ func (p *ResourceGroupStreamManifestReader) Read() ([]*unstructured.Unstructured
 		objs = append(objs, u)
 	}
 
-	err = manifestreader.SetNamespaces(p.Mapper, objs, p.Namespace, p.EnforceNamespace)
-	return objs, err
+	return objs, setNamespaces(p.ReaderOptions, objs)
 }
 
 func isExcluded(n *yaml.RNode) bool {

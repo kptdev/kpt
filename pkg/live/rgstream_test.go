@@ -1,4 +1,4 @@
-// Copyright 2020 The kpt Authors
+// Copyright 2020,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -104,6 +104,13 @@ func TestResourceStreamManifestReader_Read(t *testing.T) {
 					Name: "custom.io",
 				},
 			},
+		},
+		"Namespace on a cluster-scoped custom resource identifies the resource": {
+			manifests: map[string]string{
+				"crd.yaml": crd,
+				"cr.yaml":  cr + "  namespace: test-namespace\n",
+			},
+			expectedErrMsg: `Custom/cr: resource is cluster-scoped but has a non-empty namespace "test-namespace"`,
 		},
 		"CR with unknown type is not allowed": {
 			manifests: map[string]string{
