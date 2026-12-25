@@ -46,6 +46,30 @@ config-map-2 (ConfigMap)
 When the updated package is applied, `config-map-2` is applied to the cluster and
 `config-map-1` is automatically deleted from the cluster.
 
+#### Removing a subpackage
+
+Check which inventory tracks the resources before deleting a subpackage.
+For example, if you only ran `kpt live apply parent`, the resources in
+`parent/child` belong to the parent's inventory. Remove the child directory
+and run `kpt live apply parent` again to prune those resources.
+
+If you applied `parent/child` separately with its own inventory, reapplying
+the parent does not prune resources tracked only by the child. In the original
+cluster context, preview what the child's inventory would delete:
+
+```shell
+kpt live destroy parent/child --dry-run
+```
+
+Review the output. If it lists the resources you intend to delete, run
+`kpt live destroy parent/child` and wait for it to succeed before removing
+the directory.
+
+If you already deleted the directory, restore the child's original `Kptfile`
+and, if the inventory was stored separately, its original `resourcegroup.yaml`.
+Then follow the same preview and destroy steps. You don't need to restore
+the resource manifests or run `kpt live init` again.
+
 ### Reconcile Status
 
 Kubernetes is based on an asynchronous reconciliation model. When you apply a
