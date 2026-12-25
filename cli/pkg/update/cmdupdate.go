@@ -15,6 +15,7 @@
 package update
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -49,9 +50,9 @@ func NewRunner(ctx context.Context, parent string) *Runner {
 		SuggestFor: []string{"rebase", "replace"},
 	}
 
-	c.Flags().StringVar(&r.strategy, "strategy", string(kptfilev1.ResourceMerge),
-		"the update strategy that will be used when updating the package. This will change "+
-			"the default strategy for the package -- must be one of: "+
+	c.Flags().StringVar(&r.strategy, "strategy", "",
+		"override the Kptfile strategy for this and future updates. Defaults to resource-merge "+
+			"if the Kptfile has no strategy. Must be one of: "+
 			strings.Join(kptfilev1.UpdateStrategiesAsStrings(), ","))
 	_ = c.RegisterFlagCompletionFunc("strategy", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return kptfilev1.UpdateStrategiesAsStrings(), cobra.ShellCompDirectiveDefault
@@ -86,10 +87,8 @@ func (r *Runner) preRunE(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		args = append(args, pkg.CurDir)
 	}
-	if r.strategy == "" {
-		r.Update.Strategy = kptfilev1.ResourceMerge
-	} else {
-		r.Update.Strategy = kptfilev1.UpdateStrategyType(r.strategy)
+	if cmd.Flags().Changed("strategy") {
+		r.Update.Strategy = cmp.Or(kptfilev1.UpdateStrategyType(r.strategy), kptfilev1.ResourceMerge)
 	}
 	if cmd.Flags().Changed("preserve-nulls") {
 		r.Update.PreserveNulls = &r.preserveNulls
@@ -133,6 +132,15 @@ func (r *Runner) preRunE(cmd *cobra.Command, args []string) error {
 
 func (r *Runner) runE(_ *cobra.Command, _ []string) error {
 	const op errors.Op = "cmdupdate.runE"
+	if r.Update.Strategy == "" {
+		kf, err := r.Update.Pkg.Kptfile()
+		if err != nil {
+			return errors.E(op, r.Update.Pkg.UniquePath, err)
+		}
+		if kf.Upstream != nil && kf.Upstream.UpdateStrategy == "" {
+			r.Update.Strategy = kptfilev1.ResourceMerge
+		}
+	}
 	if err := r.Update.Run(r.ctx); err != nil {
 		return errors.E(op, r.Update.Pkg.UniquePath, err)
 	}
