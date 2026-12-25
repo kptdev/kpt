@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 	os.Exit(testutil.ConfigureTestKptCache(m))
 }
 
-// TestCmd_execute verifies that update is correctly invoked.
+// TestCmd_execute verifies that update uses the strategy saved by pkg get.
 func TestCmd_execute(t *testing.T) {
 	g, w, clean := testutil.SetupRepoAndWorkspace(t, testutil.Content{
 		Data:   testutil.Dataset1,
@@ -56,12 +56,15 @@ func TestCmd_execute(t *testing.T) {
 
 	// clone the repo
 	getCmd := get.NewRunner(fake.CtxWithDefaultPrinter(), "kpt")
-	getCmd.Command.SetArgs([]string{"file://" + g.RepoDirectory + ".git", dest})
+	getCmd.Command.SetArgs([]string{"file://" + g.RepoDirectory + ".git", dest, "--strategy", "force-delete-replace"})
 	err := getCmd.Command.Execute()
 	if !assert.NoError(t, err) {
 		return
 	}
 	if !g.AssertEqual(t, filepath.Join(g.DatasetDirectory, testutil.Dataset1), dest, true) {
+		return
+	}
+	if !assert.NoError(t, os.WriteFile(filepath.Join(dest, "local.txt"), []byte("local change"), 0600)) {
 		return
 	}
 	gitRunner, err := internalgitutil.NewLocalGitRunner(w.WorkspaceDirectory)
@@ -88,7 +91,7 @@ func TestCmd_execute(t *testing.T) {
 
 	// update the cloned package
 	updateCmd := update.NewRunner(fake.CtxWithDefaultPrinter(), "kpt")
-	updateCmd.Command.SetArgs([]string{g.RepoName, "--strategy", "fast-forward"})
+	updateCmd.Command.SetArgs([]string{g.RepoName})
 	if !assert.NoError(t, updateCmd.Command.Execute()) {
 		return
 	}
@@ -118,7 +121,7 @@ func TestCmd_execute(t *testing.T) {
 				Ref:       "master",
 				Directory: "/",
 			},
-			UpdateStrategy: kptfilev1.FastForward,
+			UpdateStrategy: kptfilev1.ForceDeleteReplace,
 		},
 		UpstreamLock: &kptfilev1.Locator{
 			Type: kptfilev1.GitOrigin,
@@ -453,7 +456,7 @@ func TestCmd_Execute_flagAndArgParsing(t *testing.T) {
 	err := r.Command.Execute()
 	assert.NoError(t, err)
 	assert.Equal(t, "", r.Update.Ref)
-	assert.Equal(t, kptfilev1.ResourceMerge, r.Update.Strategy)
+	assert.Empty(t, r.Update.Strategy)
 	assert.Nil(t, r.Update.PreserveNulls)
 
 	// verify an error is thrown if multiple paths are specified
@@ -473,9 +476,9 @@ func TestCmd_Execute_flagAndArgParsing(t *testing.T) {
 	err = r.Command.Execute()
 	assert.NoError(t, err)
 	assert.Equal(t, "refs/heads/foo", r.Update.Ref)
-	assert.Equal(t, kptfilev1.ResourceMerge, r.Update.Strategy)
+	assert.Empty(t, r.Update.Strategy)
 
-	// verify the branch ref is set to the correct value
+	// verify an explicit strategy overrides the package strategy
 	r = update.NewRunner(fake.CtxWithDefaultPrinter(), "kpt")
 	r.Command.RunE = NoOpRunE
 	r.Command.SetArgs([]string{dir, "--strategy", "force-delete-replace"})
@@ -532,7 +535,7 @@ func TestCmd_flagAndArgParsing_Symlink(t *testing.T) {
 	err = r.Command.Execute()
 	assert.NoError(t, err)
 	assert.Equal(t, "refs/heads/foo", r.Update.Ref)
-	assert.Equal(t, kptfilev1.ResourceMerge, r.Update.Strategy)
+	assert.Empty(t, r.Update.Strategy)
 	cwd, err := os.Getwd()
 	assert.NoError(t, err)
 	expected := filepath.Join(cwd, "path", "to", "pkg", "dir")
@@ -634,7 +637,7 @@ func TestCmd_output(t *testing.T) {
 		expectedLocal  *pkgbuilder.RootPkg
 		expectedOutput string
 	}{
-		"basic package": {
+		"package without an update strategy": {
 			reposChanges: map[string][]testutil.Content{
 				testutil.Upstream: {
 					{
@@ -649,6 +652,13 @@ func TestCmd_output(t *testing.T) {
 							WithResource(pkgbuilder.SecretResource),
 					},
 				},
+			},
+			updatedLocal: testutil.Content{
+				Pkg: pkgbuilder.NewRootPkg().
+					WithKptfile(pkgbuilder.NewKptfile().
+						WithUpstreamRef(testutil.Upstream, "/", "master", "").
+						WithUpstreamLockRef(testutil.Upstream, "/", "master", 0)).
+					WithResource(pkgbuilder.DeploymentResource),
 			},
 			expectedLocal: pkgbuilder.NewRootPkg().
 				WithKptfile(
