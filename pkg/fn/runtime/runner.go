@@ -421,7 +421,28 @@ func (fr *FunctionRunner) do(input []*yaml.RNode) (output []*yaml.RNode, err err
 	}
 	fnResult.ExitCode = 0
 	fr.fnResults.Items = append(fr.fnResults.Items, *fnResult)
+	restoreDocumentComments(output)
 	return output, nil
+}
+
+// FunctionFilter copies document comments onto bare ResourceList items.
+// Put them back on the document so the next function's YAML decoder can't
+// mistake a trailing comment for the following item's header.
+func restoreDocumentComments(resources []*yaml.RNode) {
+	for _, resource := range resources {
+		node := resource.Document()
+		if node.Kind != yaml.MappingNode || node.FootComment == "" {
+			continue
+		}
+		root := *node
+		root.HeadComment, root.FootComment = "", ""
+		resource.SetYNode(&yaml.Node{
+			Kind:        yaml.DocumentNode,
+			HeadComment: node.HeadComment,
+			FootComment: node.FootComment,
+			Content:     []*yaml.Node{&root},
+		})
+	}
 }
 
 func setPkgPathAnnotationIfNotExist(resources []*yaml.RNode, pkgPath kptfilev1.UniquePath) error {
