@@ -85,6 +85,10 @@ test-fn-eval: build
 test-live-apply: build
 	PATH="$(GOBIN):$(PATH)" go test -v ${LDFLAGS} -timeout=20m --tags=kind -p 2 --run=TestLiveApply/testdata/live-apply/$(T)  ./e2e/
 
+# target to run all e2e tests for the "kpt live" commands
+test-live: build
+	PATH="$(GOBIN):$(PATH)" go test -v ${LDFLAGS} -timeout=20m --tags=kind -p 2 --run='^(TestLiveApply|TestLiveScenarios)$$'  ./e2e/
+
 release-dry-run:
 	@docker run \
 		--rm \
