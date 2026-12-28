@@ -71,6 +71,10 @@ type Renderer struct {
 
 // Execute runs a pipeline.
 func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) {
+	return e.execute(ctx, &hydrationContext{})
+}
+
+func (e *Renderer) execute(ctx context.Context, hctx *hydrationContext) (*fnresultv1.ResultList, error) {
 	const op errors.Op = "fn.render"
 
 	pr := printer.FromContextOrDie(ctx)
@@ -81,7 +85,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	}
 
 	// initialize hydration context
-	hctx := &hydrationContext{
+	*hctx = hydrationContext{
 		root:          root,
 		pkgs:          map[kptfilev1.UniquePath]*pkgNode{},
 		fnResults:     fnresultv1.NewResultList(),

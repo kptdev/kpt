@@ -23,12 +23,86 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kptdev/kpt/api/runneroptions"
+	"github.com/kptdev/kpt/pkg/fn"
+	"github.com/kptdev/kpt/pkg/kptfile/kptfileutil"
 	"github.com/kptdev/kpt/pkg/lib/pkg"
 	"github.com/kptdev/kpt/pkg/printer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/klog/v2"
+	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
+
+func TestStatusRenderer(t *testing.T) {
+	const header = `apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: status
+`
+	const pipeline = `pipeline:
+  mutators:
+    - image: example.com/mutate:v1
+  validators:
+    - image: example.com/validate:v1
+`
+	var options runneroptions.RunnerOptions
+	options.InitDefaults(runneroptions.GHCRImagePrefix)
+	r := NewStatusRenderer(options)
+	fs := filesys.MakeFsOnDisk()
+	for _, tc := range []struct {
+		name string
+		fail bool
+	}{
+		{"successful pipeline", false},
+		{"validator fails", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(header+pipeline)))
+			mock := &mockFnRuntime{shouldFail: tc.fail, failOnInvocation: 1}
+			opts := fn.RenderOptions{PkgPath: dir, Runtime: mock}
+			status, err := r.RenderWithStatus(t.Context(), fs, opts)
+			if tc.fail {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			require.NotNil(t, status)
+			require.Len(t, status.MutationSteps, 1)
+			require.Len(t, status.ValidationSteps, 1)
+			assert.Equal(t, "example.com/mutate:v1", status.MutationSteps[0].Image)
+			assert.Equal(t, "example.com/validate:v1", status.ValidationSteps[0].Image)
+			if tc.fail {
+				assert.Contains(t, status.ErrorSummary, "example.com/validate:v1")
+			} else {
+				assert.Empty(t, status.ErrorSummary)
+			}
+			kf, err := kptfileutil.ReadKptfile(fs, dir)
+			require.NoError(t, err)
+			require.NotNil(t, kf.Status)
+			assert.Equal(t, kf.Status.RenderStatus, status)
+		})
+	}
+
+	t.Run("no steps", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(header)))
+		status, err := r.RenderWithStatus(t.Context(), fs, fn.RenderOptions{PkgPath: dir})
+		require.NoError(t, err)
+		assert.Nil(t, status)
+	})
+
+	t.Run("legacy result list", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(header+pipeline)))
+		opts := fn.RenderOptions{PkgPath: dir, Runtime: &mockFnRuntime{}}
+		results, err := NewRenderer(options).Render(t.Context(), fs, opts)
+		require.NoError(t, err)
+		require.NotNil(t, results)
+		assert.Len(t, results.Items, 2)
+	})
+}
 
 func TestPackagePrinter(t *testing.T) {
 	t.Run("PrintPackage without leading newline", func(t *testing.T) {

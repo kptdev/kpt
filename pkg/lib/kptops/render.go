@@ -21,6 +21,7 @@ import (
 	"os"
 
 	fnresultv1 "github.com/kptdev/kpt/api/fnresult/v1"
+	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"github.com/kptdev/kpt/api/runneroptions"
 	"github.com/kptdev/kpt/pkg/fn"
 	"github.com/kptdev/kpt/pkg/lib/pkg"
@@ -29,6 +30,14 @@ import (
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
 
+// NewStatusRenderer returns a renderer that reports the structured pipeline status.
+func NewStatusRenderer(runnerOptions runneroptions.RunnerOptions) fn.StatusRenderer {
+	return &renderer{runnerOptions: runnerOptions}
+}
+
+// NewRenderer returns a renderer that reports a flat list of function results.
+//
+// Deprecated: use NewStatusRenderer to retain pipeline step details.
 func NewRenderer(runnerOptions runneroptions.RunnerOptions) fn.Renderer {
 	return &renderer{runnerOptions: runnerOptions}
 }
@@ -37,21 +46,30 @@ type renderer struct {
 	runnerOptions runneroptions.RunnerOptions
 }
 
-var _ fn.Renderer = &renderer{}
+func (r *renderer) RenderWithStatus(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*kptfilev1.RenderStatus, error) {
+	rr := r.executor(pkg, opts)
+	hctx := &hydrationContext{}
+	_, err := rr.execute(printer.WithContext(ctx, &packagePrinter{}), hctx)
+	return buildRenderStatus(hctx, err), err
+}
 
 func (r *renderer) Render(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*fnresultv1.ResultList, error) {
+	rr := r.executor(pkg, opts)
+	return rr.Execute(printer.WithContext(ctx, &packagePrinter{}))
+}
+
+func (r *renderer) executor(pkg filesys.FileSystem, opts fn.RenderOptions) *Renderer {
 	// TODO: deal with this
 	// if opts.DisplayName != "" && r.runnerOptions.RootDisplayName == "" { //nolint:staticcheck // SA1019
 	//	 r.runnerOptions.RootDisplayName = opts.DisplayName //nolint:staticcheck // SA1019
 	// }
 
-	rr := Renderer{
+	return &Renderer{
 		PkgPath:       opts.PkgPath,
 		Runtime:       opts.Runtime,
 		FileSystem:    pkg,
 		RunnerOptions: r.runnerOptions,
 	}
-	return rr.Execute(printer.WithContext(ctx, &packagePrinter{}))
 }
 
 type packagePrinter struct{}
