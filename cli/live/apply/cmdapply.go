@@ -1,4 +1,4 @@
-// Copyright 2021 The kpt Authors
+// Copyright 2021,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -234,22 +234,10 @@ func (r *Runner) runE(c *cobra.Command, args []string) error {
 
 func runApply(r *Runner, invInfo inventory.Info, objs []*unstructured.Unstructured,
 	dryRunStrategy common.DryRunStrategy) error {
-	if r.installCRD {
-		f := r.factory
-		// Install the ResourceGroup CRD if it is not already installed
-		// or if the ResourceGroup CRD doesn't match the CRD in the
-		// kpt binary.
-		err := cmdutil.VerifyResourceGroupCRD(f)
-		if err != nil {
-			if err = cmdutil.InstallResourceGroupCRD(r.ctx, f); err != nil {
-				return err
-			}
-		} else if !live.ResourceGroupCRDMatchedWithContext(r.ctx, f) {
-			if err = cmdutil.InstallResourceGroupCRD(r.ctx, f); err != nil {
-				return &cmdutil.ResourceGroupCRDNotLatestError{
-					Err: err,
-				}
-			}
+	// The installer can only create the CRD. Existing CRDs may be managed by a cluster admin.
+	if r.installCRD && !live.ResourceGroupCRDApplied(r.factory) {
+		if err := cmdutil.InstallResourceGroupCRD(r.ctx, r.factory); err != nil {
+			return err
 		}
 	}
 
