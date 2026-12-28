@@ -22,8 +22,10 @@ import (
 	"testing"
 
 	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
+	"github.com/kptdev/kpt/api/runneroptions"
 	"github.com/kptdev/kpt/internal/testutil"
 	"github.com/kptdev/kpt/internal/testutil/pkgbuilder"
+	"github.com/kptdev/kpt/pkg/lib/builtins/builtintypes"
 	"github.com/kptdev/kpt/pkg/lib/util/get"
 	"github.com/kptdev/kpt/pkg/printer/fake"
 	"github.com/stretchr/testify/assert"
@@ -128,6 +130,37 @@ func TestCommand_Run(t *testing.T) {
 			UpdateStrategy: kptfilev1.ResourceMerge,
 		},
 	})
+}
+
+// TestCommand_Run_deploymentInstance verifies that Command generates the package
+// context when the package is fetched as a deployment instance.
+func TestCommand_Run_deploymentInstance(t *testing.T) {
+	g, w, clean := testutil.SetupRepoAndWorkspace(t, testutil.Content{
+		Data:   testutil.Dataset1,
+		Branch: "master",
+	})
+	defer clean()
+
+	defer testutil.Chdir(t, w.WorkspaceDirectory)()
+
+	absPath := filepath.Join(w.WorkspaceDirectory, g.RepoName)
+	err := get.Command{
+		Git: &kptfilev1.Git{
+			Repo:      "file://" + g.RepoDirectory,
+			Ref:       "master",
+			Directory: "/",
+		},
+		Destination:                   absPath,
+		IsDeploymentInstance:          true,
+		DefaultKrmFunctionImagePrefix: runneroptions.GHCRImagePrefix,
+	}.Run(fake.CtxWithDefaultPrinter())
+	require.NoError(t, err)
+
+	pkgContext, err := yaml.ReadFile(filepath.Join(absPath, builtintypes.PkgContextFile))
+	require.NoError(t, err)
+	assert.Equal(t, "ConfigMap", pkgContext.GetKind())
+	assert.Equal(t, builtintypes.PkgContextName, pkgContext.GetName())
+	assert.Equal(t, g.RepoName, pkgContext.GetDataMap()["name"])
 }
 
 // TestCommand_Run_subdir verifies that Command will clone a subdirectory of a repo.
