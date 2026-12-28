@@ -1,4 +1,4 @@
-# Copyright 2021 The kpt Authors
+# Copyright 2021-2026 The kpt Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -12,7 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-parallel: true
+# Not parallel: on a busy cluster the status watcher in cli-utils can miss the
+# new resource type, and the custom resource then never reconciles.
+parallel: false
 
 kptArgs:
   - "live"
