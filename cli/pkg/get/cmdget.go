@@ -16,6 +16,7 @@ package get
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,6 +60,8 @@ func NewRunner(ctx context.Context, parent string) *Runner {
 		"overwrite the local destination directory if it already exists and is not the same package.")
 	c.Flags().BoolVarP(&r.createParents, "create-parents", "p", false,
 		"create parent directories if they do not exist.")
+	c.Flags().BoolVar(&r.keepPath, "keep-path", false,
+		"preserve the upstream package path when no destination is specified.")
 	_ = c.RegisterFlagCompletionFunc("strategy", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return kptfilev1.UpdateStrategiesAsStrings(), cobra.ShellCompDirectiveDefault
 	})
@@ -78,6 +81,7 @@ type Runner struct {
 	isDeploymentInstance bool
 	force                bool
 	createParents        bool
+	keepPath             bool
 }
 
 func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
@@ -104,9 +108,17 @@ func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 			}
 		}
 	}
-	t, err := parse.GitParseArgs(r.ctx, args, explicitDest)
+	// With --keep-path, skip the parser's default destination and its
+	// existence check against just the last directory in the package path.
+	t, err := parse.GitParseArgs(r.ctx, args, explicitDest || r.keepPath)
 	if err != nil {
 		return errors.E(op, err)
+	}
+	if r.keepPath && !explicitDest {
+		t.Destination, err = upstreamDestination(t.Git)
+		if err != nil {
+			return errors.E(op, err)
+		}
 	}
 
 	r.Get.Git = &t.Git
@@ -129,6 +141,27 @@ func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 	r.Get.IsDeploymentInstance = r.isDeploymentInstance
 	r.Get.Force = r.force
 	return nil
+}
+
+func upstreamDestination(git kptfilev1.Git) (string, error) {
+	dest := strings.TrimPrefix(filepath.FromSlash(git.Directory), string(filepath.Separator))
+	if dest == "" {
+		dest = filepath.Base(git.Repo)
+	}
+
+	// An inferred destination must be new and stay under the working directory,
+	// even if an existing parent is a symlink.
+	root, err := os.OpenRoot(pkg.CurDir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	if _, err := root.Lstat(dest); err == nil {
+		return "", fmt.Errorf("destination directory %q already exists", dest)
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	return dest, nil
 }
 
 func (r *Runner) runE(_ *cobra.Command, _ []string) error {

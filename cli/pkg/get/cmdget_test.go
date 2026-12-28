@@ -26,6 +26,7 @@ import (
 	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"github.com/kptdev/kpt/cli/pkg/get"
 	"github.com/kptdev/kpt/internal/testutil"
+	"github.com/kptdev/kpt/internal/testutil/pkgbuilder"
 	"github.com/kptdev/kpt/pkg/printer/fake"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -90,6 +91,47 @@ func TestCmd_execute(t *testing.T) {
 				Commit:    commit, // verify the commit matches the repo
 			},
 		},
+	})
+}
+
+func TestCmd_keepPath(t *testing.T) {
+	g, w, clean := testutil.SetupRepoAndWorkspace(t, testutil.Content{
+		Pkg: pkgbuilder.NewRootPkg().WithSubPackages(
+			pkgbuilder.NewSubPkg("appA").WithSubPackages(pkgbuilder.NewSubPkg("dev").WithKptfile())),
+		Branch: "main",
+	})
+	defer clean()
+	defer testutil.Chdir(t, w.WorkspaceDirectory)()
+
+	repo := "file://" + g.RepoDirectory + ".git/"
+	src := repo + "appA/dev@main"
+	run := func(args ...string) error {
+		cmd := get.NewCommand(fake.CtxWithDefaultPrinter(), "kpt")
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		cmd.SetArgs(args)
+		return cmd.Execute()
+	}
+
+	// An existing default destination must not block the full upstream path.
+	assert.NoError(t, run(src))
+	assert.FileExists(t, filepath.Join("dev", "Kptfile"))
+	assert.NoError(t, run("--keep-path", src))
+	assert.FileExists(t, filepath.Join("appA", "dev", "Kptfile"))
+	assert.ErrorContains(t, run("--keep-path", src), "already exists")
+
+	assert.NoError(t, run("--keep-path", src, "custom"))
+	assert.FileExists(t, filepath.Join("custom", "Kptfile"))
+	assert.NoError(t, run("--keep-path", repo))
+	assert.FileExists(t, filepath.Join(g.RepoName, "Kptfile"))
+
+	t.Run("symlink outside working directory", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		outside := t.TempDir()
+		if err := os.Symlink(outside, "appA"); err != nil {
+			t.Skipf("cannot create symlink: %v", err)
+		}
+		assert.Error(t, run("--keep-path", src))
+		assert.NoDirExists(t, filepath.Join(outside, "dev"))
 	})
 }
 
