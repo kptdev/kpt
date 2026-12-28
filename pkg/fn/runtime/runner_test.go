@@ -1181,3 +1181,28 @@ items: []
 	_, err = fr.do(nodes)
 	assert.NoError(t, err, "a nameless *List resource must not be rejected as non-KRM")
 }
+
+// The built-in function must run in kpt itself. It is not an image that a
+// container runtime could pull.
+func TestNewRunner_BuiltinPackageContext(t *testing.T) {
+	ctx := printer.WithContext(context.Background(), printer.New(io.Discard, io.Discard))
+	t.Setenv("PATH", "") // no container runtime
+	kf := yaml.MustParse(`apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: app
+  annotations:
+    internal.config.kubernetes.io/path: Kptfile
+    internal.config.kubernetes.io/index: "0"
+`)
+	opts := runneroptions.RunnerOptions{}
+	opts.InitDefaults(runneroptions.GHCRImagePrefix)
+	f := &kptfilev1.Function{Image: runneroptions.FuncGenPkgContext}
+	runner, err := NewRunner(ctx, filesys.MakeFsInMemory(), f, "/pkg", fnresultv1.NewResultList(), opts, nil)
+	require.NoError(t, err)
+
+	out, err := runner.Filter([]*yaml.RNode{kf})
+	require.NoError(t, err)
+	require.Len(t, out, 2)
+	assert.Equal(t, "ConfigMap", out[1].GetKind())
+}

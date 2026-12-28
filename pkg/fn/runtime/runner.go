@@ -98,7 +98,8 @@ func NewRunner(
 			if err != nil {
 				return nil, err
 			}
-		} else if !hasTagOrDigest(f.Image) {
+		} else if f.Image != runneroptions.FuncGenPkgContext && !hasTagOrDigest(f.Image) {
+			// the built-in function is not an image, so it has no tag
 			f.Image += ":latest"
 		}
 	}
