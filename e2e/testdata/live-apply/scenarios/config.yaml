@@ -1,0 +1,498 @@
+# Copyright 2026 The kpt Authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+parallel: false
+noResourceGroup: true
+steps:
+
+  # Initial apply installs the CRD. A second apply leaves it alone.
+  - command: [kpt, live, init, --quiet, rg-test-case-1a]
+    excludes:
+      - "initializing"
+  - command: [kpt, live, apply, --dry-run, rg-test-case-1a]
+    exitCode: 1
+    contains:
+      - "The ResourceGroup CRD was not found in the cluster."
+  - command: [kpt, live, apply, rg-test-case-1a]
+    output: |
+      installing inventory ResourceGroup CRD.
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/rg-test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, rg-test-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      4
+  - command: [kpt, live, apply, rg-test-case-1a]
+    output: |
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/rg-test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kpt, live, destroy, rg-test-case-1a]
+    contains:
+      - "delete result: 4 attempted, 4 successful"
+  - command: [kubectl, delete, crd, resourcegroups.kpt.dev]
+
+  # Explicit installation and repeated installation.
+  - command: [kpt, live, install-resource-group]
+    contains:
+      - "installing inventory ResourceGroup CRD...success"
+  - command: [kubectl, get, resourcegroups.kpt.dev]
+    contains:
+      - "No resources found"
+  - command: [kubectl, apply, -f, install-rg-crd/example-resource-group.yaml]
+    contains:
+      - "resourcegroup.kpt.dev/example-inventory created"
+  - command: [kubectl, get, resourcegroups.kpt.dev, --no-headers]
+    contains:
+      - "example-inventory"
+  - command: [kpt, live, install-resource-group]
+    contains:
+      - "...success"
+
+  # Inventory initialization, repeated init and forced rename.
+  - command: [read, rg-test-case-1a/Kptfile]
+    excludes:
+      - "inventory:"
+      - "namespace: rg-test-namespace"
+      - "name: rg-test-case-1a"
+      - "inventoryID:"
+  - command: [read, rg-test-case-1a/resourcegroup.yaml]
+    contains:
+      - "kind: ResourceGroup"
+      - "namespace: rg-test-namespace"
+      - "name: rg-test-case-1a"
+  - command: [kpt, live, init, rg-test-case-1a]
+    exitCode: 1
+    contains:
+      - "initializing \"resourcegroup.yaml\" data (namespace: rg-test-namespace)...failed"
+      - "Inventory information has already been added to the package ResourceGroup object."
+  - command: [kpt, live, init, --force, --name, inventory-18030002, rg-test-case-1a]
+    contains:
+      - "initializing \"resourcegroup.yaml\" data (namespace: rg-test-namespace)...success"
+  - command: [read, rg-test-case-1a/resourcegroup.yaml]
+    contains:
+      - "name: inventory-18030002"
+
+  # Dry-run, apply, and access through a symlink.
+  - command: [kpt, live, apply, --dry-run, rg-test-case-1a]
+    output: |
+      Dry-run strategy: client
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+  - command: [kpt, live, apply, rg-test-case-1a]
+    output: |
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/rg-test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, rg-test-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      4
+  - command: [kubectl, get, pods, -n, rg-test-namespace, -o, name]
+    output: |
+      pod/pod-a
+      pod/pod-b
+      pod/pod-c
+  - command: [symlink, rg-test-case-1a, link-to-rg-test-case-1a]
+  - command: [kpt, live, apply, link-to-rg-test-case-1a]
+    output: |
+      [WARN] resolved symlink "link-to-rg-test-case-1a" to "rg-test-case-1a", please note that the symlinks within the package are ignored
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/rg-test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kpt, live, status, link-to-rg-test-case-1a]
+    output: |
+      [WARN] resolved symlink "link-to-rg-test-case-1a" to "rg-test-case-1a", please note that the symlinks within the package are ignored
+      inventory-18030002/namespace//rg-test-namespace is Current: Resource is current
+      inventory-18030002/pod/rg-test-namespace/pod-a is Current: Pod is Ready
+      inventory-18030002/pod/rg-test-namespace/pod-b is Current: Pod is Ready
+      inventory-18030002/pod/rg-test-namespace/pod-c is Current: Pod is Ready
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, rg-test-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      4
+
+  # Preview removing pod-a and adding pod-d before pruning and destroying.
+  - command: [copy, rg-test-case-1a/resourcegroup.yaml, rg-test-case-1b/resourcegroup.yaml]
+  - command: [kpt, live, apply, --dry-run, rg-test-case-1b]
+    output: |
+      Dry-run strategy: client
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      apply phase started
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      pod/pod-d apply successful
+      apply phase finished
+      prune phase started
+      pod/pod-a prune successful
+      prune phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      prune result: 1 attempted, 1 successful, 0 skipped, 0 failed
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, rg-test-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      4
+  - command: [kubectl, get, pods, -n, rg-test-namespace, -o, name]
+    output: |
+      pod/pod-a
+      pod/pod-b
+      pod/pod-c
+  - command: [kpt, live, apply, rg-test-case-1b]
+    output: |
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/rg-test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/rg-test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      pod/pod-d apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      pod/pod-d reconcile successful
+      reconcile phase finished
+      prune phase started
+      pod/pod-a prune successful
+      prune phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      prune result: 1 attempted, 1 successful, 0 skipped, 0 failed
+      reconcile result: 5 attempted, 5 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, rg-test-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      4
+  - command: [kubectl, get, pods, -n, rg-test-namespace, -o, name]
+    output: |
+      pod/pod-b
+      pod/pod-c
+      pod/pod-d
+  - command: [kpt, live, destroy, --dry-run, rg-test-case-1b]
+    output: |
+      Dry-run strategy: client
+      delete phase started
+      pod/pod-d delete successful
+      pod/pod-c delete successful
+      pod/pod-b delete successful
+      delete phase finished
+      delete phase started
+      namespace/rg-test-namespace delete successful
+      delete phase finished
+      inventory update started
+      inventory update finished
+      delete result: 4 attempted, 4 successful, 0 skipped, 0 failed
+  - command: [kubectl, get, pods, -n, rg-test-namespace, -o, name]
+    output: |
+      pod/pod-b
+      pod/pod-c
+      pod/pod-d
+  - command: [kpt, live, destroy, rg-test-case-1b]
+    output: |
+      delete phase started
+      pod/pod-d delete successful
+      pod/pod-c delete successful
+      pod/pod-b delete successful
+      delete phase finished
+      reconcile phase started
+      pod/pod-c reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-d reconcile successful
+      reconcile phase finished
+      delete phase started
+      namespace/rg-test-namespace delete successful
+      delete phase finished
+      reconcile phase started
+      namespace/rg-test-namespace reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      delete result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, pods, -n, rg-test-namespace, -o, name]
+    excludes:
+      - "pod/"
+
+  # Read the same package from standard input for all three operations.
+  - command: [kpt, live, apply, "-"]
+    stdin: stdin-test/pods.yaml
+    output: |
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/stdin-test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/stdin-test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kpt, live, status, "-"]
+    stdin: stdin-test/pods.yaml
+    output: |
+      inventory-18030002/namespace//stdin-test-namespace is Current: Resource is current
+      inventory-18030002/pod/stdin-test-namespace/pod-a is Current: Pod is Ready
+      inventory-18030002/pod/stdin-test-namespace/pod-b is Current: Pod is Ready
+      inventory-18030002/pod/stdin-test-namespace/pod-c is Current: Pod is Ready
+  - command: [kpt, live, destroy, "-"]
+    stdin: stdin-test/pods.yaml
+    output: |
+      delete phase started
+      pod/pod-c delete successful
+      pod/pod-b delete successful
+      pod/pod-a delete successful
+      delete phase finished
+      reconcile phase started
+      pod/pod-c reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-a reconcile successful
+      reconcile phase finished
+      delete phase started
+      namespace/stdin-test-namespace delete successful
+      delete phase finished
+      reconcile phase started
+      namespace/stdin-test-namespace reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      delete result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+
+  # A rejected pod does not prevent the valid resources from being applied.
+  - command: [kpt, live, init, continue-on-error]
+  - command: [read, continue-on-error/resourcegroup.yaml]
+    contains:
+      - "namespace: continue-err-namespace"
+  - command: [kpt, live, apply, continue-on-error]
+    exitCode: 3
+    output: |
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/continue-err-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/continue-err-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-B apply failed: error when creating "pod-b.yaml": Pod "pod-B" is invalid: metadata.name: Invalid value: "pod-B": a lowercase RFC 1123 subdomain must consist of lower case alphanumeric characters, '-' or '.', and must start and end with an alphanumeric character (e.g. 'example.com', regex used for validation is '[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*')
+      apply phase finished
+      reconcile phase started
+      pod/pod-B reconcile skipped
+      pod/pod-a reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 3 attempted, 2 successful, 0 skipped, 1 failed
+      reconcile result: 3 attempted, 2 successful, 1 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, continue-err-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      2
+  - command: [kubectl, get, pods, -n, continue-err-namespace, -o, name]
+    output: |
+      pod/pod-a
+
+  # The service account has namespace access only. A failed apply leaves no inventory.
+  - command: [kubectl, apply, -f, rbac-error-step-1]
+    contains:
+      - "namespace/rbac-error created"
+      - "rolebinding.rbac.authorization.k8s.io/admin created"
+      - "serviceaccount/user created"
+  - command: [kpt, live, apply, --install-resource-group=false, rbac-error-step-3]
+    as: system:serviceaccount:default:user
+    exitCode: 1
+    contains:
+      - "configmaps is forbidden: User \"system:serviceaccount:default:user\" cannot list resource \"configmaps\" in API group \"\" at the cluster scope"
+    excludes:
+      - "installing inventory ResourceGroup CRD"
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, rbac-error, --selector=cli-utils.sigs.k8s.io/inventory-id, --no-headers]
+    contains:
+      - "No resources found"
+
+  # Use a custom ResourceGroup filename throughout the package lifecycle.
+  - command: [kpt, live, init, --rg-file=custom-rg.yaml, test-case-1c]
+    contains:
+      - "initializing \"custom-rg.yaml\" data (namespace: test-namespace)...success"
+  - command: [kpt, live, init, --rg-file=custom-rg.yaml, test-case-1c]
+    exitCode: 1
+    contains:
+      - "initializing \"custom-rg.yaml\" data (namespace: test-namespace)...failed"
+  - command: [kpt, live, apply, test-case-1c]
+    output: |
+      inventory update started
+      inventory update finished
+      apply phase started
+      namespace/test-namespace apply successful
+      apply phase finished
+      reconcile phase started
+      namespace/test-namespace reconcile successful
+      reconcile phase finished
+      apply phase started
+      pod/pod-a apply successful
+      pod/pod-b apply successful
+      pod/pod-c apply successful
+      apply phase finished
+      reconcile phase started
+      pod/pod-a reconcile successful
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, resourcegroups.kpt.dev, -n, test-namespace, -o, "go-template={{range .items}}{{len .spec.resources}}{{end}}"]
+    output: |
+      4
+  - command: [kubectl, get, pods, -n, test-namespace, -o, name]
+    output: |
+      pod/pod-a
+      pod/pod-b
+      pod/pod-c
+  - command: [kpt, live, destroy, test-case-1c]
+    output: |
+      delete phase started
+      pod/pod-c delete successful
+      pod/pod-b delete successful
+      pod/pod-a delete successful
+      delete phase finished
+      reconcile phase started
+      pod/pod-b reconcile successful
+      pod/pod-c reconcile successful
+      pod/pod-a reconcile successful
+      reconcile phase finished
+      delete phase started
+      namespace/test-namespace delete successful
+      delete phase finished
+      reconcile phase started
+      namespace/test-namespace reconcile successful
+      reconcile phase finished
+      inventory update started
+      inventory update finished
+      delete result: 4 attempted, 4 successful, 0 skipped, 0 failed
+      reconcile result: 4 attempted, 4 successful, 0 skipped, 0 failed, 0 timed out
+  - command: [kubectl, get, pods, -n, test-namespace, -o, name]
+    excludes:
+      - "pod/"

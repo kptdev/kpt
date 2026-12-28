@@ -1,4 +1,4 @@
-// Copyright 2021,2026 The kpt Authors
+// Copyright 2021-2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -48,6 +48,10 @@ type Runner struct {
 func (r *Runner) Run(t *testing.T) {
 	testName := filepath.Base(r.Path)
 	r.RunPreApply(t)
+	if len(r.Config.Steps) != 0 {
+		r.runSteps(t)
+		return
+	}
 
 	stdout, stderr, err := r.RunApply(t)
 	r.VerifyExitCode(t, err)
@@ -78,6 +82,9 @@ func (r *Runner) RunApply(t *testing.T) (string, string, error) {
 	t.Logf("Running command: kpt %s", strings.Join(r.Config.KptArgs, " "))
 	cmd := exec.Command("kpt", r.Config.KptArgs...)
 	cmd.Dir = filepath.Join(r.Path, "resources")
+	// Parallel applies must not repopulate another test's discovery cache
+	// while it installs a CRD and waits for its first custom resource.
+	cmd.Env = append(cmd.Environ(), "KUBECACHEDIR="+t.TempDir())
 
 	var outBuf bytes.Buffer
 	var errBuf bytes.Buffer

@@ -1,7 +1,7 @@
 //go:build kind
 // +build kind
 
-// Copyright 2021, 2026 The kpt Authors
+// Copyright 2021-2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -37,28 +37,26 @@ func TestLivePlan(t *testing.T) {
 func runTests(t *testing.T, path string) {
 	testCases := scanTestCases(t, path)
 
-	livetest.RemoveKindCluster(t)
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "kubeconfig"))
+	t.Setenv("KUBECACHEDIR", t.TempDir())
 	livetest.CreateKindCluster(t)
+	t.Cleanup(func() { livetest.RemoveKindCluster(t) })
 
-	for p := range testCases {
-		p := p
-		c := testCases[p]
-
-		if !c.Parallel {
-			continue
-		}
-
+	var hasParallelTests bool
+	for p, c := range testCases {
 		t.Run(p, func(t *testing.T) {
-			if c.Parallel {
+			switch {
+			case c.Parallel:
+				require.False(t, c.NoResourceGroup, "Parallel tests cannot modify the RG CRD")
+				hasParallelTests = true
 				t.Parallel()
-			}
-
-			if c.NoResourceGroup {
-				require.False(t, c.Parallel, "Parallel tests can not modify the RG CRD")
+			case c.NoResourceGroup:
 				if livetest.CheckIfResourceGroupInstalled(t) {
 					livetest.RemoveResourceGroup(t)
 				}
-			} else {
+				// Cached discovery can still advertise the deleted ResourceGroup API.
+				t.Setenv("KUBECACHEDIR", t.TempDir())
+			default:
 				livetest.InstallResourceGroup(t)
 			}
 
@@ -71,6 +69,12 @@ func runTests(t *testing.T, path string) {
 				Path:   p,
 			}).Run(t)
 		})
+	}
+
+	// Parallel subtests resume when the parent returns. Install the shared CRD
+	// once, after all tests that need to remove it have finished.
+	if hasParallelTests {
+		livetest.InstallResourceGroup(t)
 	}
 }
 
