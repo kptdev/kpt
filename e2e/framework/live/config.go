@@ -164,9 +164,14 @@ func parseTestCaseConfig(b []byte) (TestCaseConfig, error) {
 	if len(config.Steps) == 0 {
 		return config, nil
 	}
-	if len(config.KptArgs) != 0 || config.ExitCode != 0 || config.StdOut != "" ||
-		config.StdErr != "" || len(config.Inventory) != 0 {
-		return config, errors.New("kptArgs, exitCode, stdOut, stdErr and inventory must be set in the steps")
+	var fields map[string]any
+	if err := yaml.Unmarshal(b, &fields); err != nil {
+		return config, err
+	}
+	for _, name := range []string{"kptArgs", "exitCode", "stdOut", "stdErr", "inventory"} {
+		if _, found := fields[name]; found {
+			return config, fmt.Errorf("%s must be set in the steps", name)
+		}
 	}
 	for i, step := range config.Steps {
 		if err := validateStep(step); err != nil {

@@ -100,6 +100,10 @@ steps:
 			config:      "exitCode: 1\nsteps:\n  - kptArgs: [\"live\", \"init\"]\n",
 			expectedErr: "must be set in the steps",
 		},
+		"steps with empty stdOut": {
+			config:      "stdOut: \"\"\nsteps:\n  - kptArgs: [\"live\", \"init\"]\n",
+			expectedErr: "stdOut must be set in the steps",
+		},
 		"step without a command": {
 			config:      "steps:\n  - exitCode: 1\n",
 			expectedErr: "step 1: exactly one of kptArgs and kubectlArgs must be set",
