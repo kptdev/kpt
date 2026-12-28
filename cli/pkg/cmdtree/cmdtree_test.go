@@ -490,6 +490,42 @@ metadata:
 	}
 }
 
+func TestTreeCommand_nearestPackage(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{".", "app", "app-db", "app/service", "app/service/config/prod"} {
+		path := filepath.Join(root, dir)
+		writeKptfile(t, path, fmt.Sprintf(kptfileDependent, filepath.Base(path)))
+	}
+
+	run := func(format string) string {
+		t.Helper()
+		var out bytes.Buffer
+		r := GetTreeRunner(fake.CtxWithPrinter(&out, nil), "")
+		r.Command.SetArgs([]string{root, "-o", format})
+		r.Command.SetOut(&out)
+		require.NoError(t, r.Command.Execute())
+		return out.String()
+	}
+
+	output := run("text")
+	assert.Contains(t, output, "├── Package \"app\" (dependent)")
+	assert.Contains(t, output, "│   └── Package \"service\" (dependent)")
+	assert.Contains(t, output, "│       └── Package \"prod\" (dependent)")
+	assert.Contains(t, output, "\n└── Package \"app-db\" (dependent)")
+
+	var got jsonTreeOutput
+	require.NoError(t, json.Unmarshal([]byte(run("json")), &got))
+	require.Len(t, got.Tree.Children, 3) // Kptfile, app, app-db
+	app := got.Tree.Children[1]
+	assert.Equal(t, "app", app.Name)
+	assert.Equal(t, "app-db", got.Tree.Children[2].Name)
+	require.Len(t, app.Children, 2)
+	service := app.Children[1]
+	assert.Equal(t, "service", service.Name)
+	require.Len(t, service.Children, 2)
+	assert.Equal(t, "prod", service.Children[1].Name)
+}
+
 func TestTreeCommand_nestedSubpackages(t *testing.T) {
 	d, err := os.MkdirTemp("", "tree-test")
 	defer os.RemoveAll(d)
