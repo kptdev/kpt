@@ -1,4 +1,4 @@
-// Copyright 2021 The kpt Authors
+// Copyright 2021,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,6 +15,8 @@
 package apply
 
 import (
+	"bytes"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -26,12 +28,64 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 	cmdtesting "k8s.io/kubectl/pkg/cmd/testing"
+	"sigs.k8s.io/cli-utils/pkg/apply/event"
 	"sigs.k8s.io/cli-utils/pkg/common"
 	"sigs.k8s.io/cli-utils/pkg/inventory"
+	"sigs.k8s.io/cli-utils/pkg/object"
+	"sigs.k8s.io/cli-utils/pkg/printers"
 )
+
+func TestPrintEvents(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		strategy common.DryRunStrategy
+		output   string
+		banner   string
+		prefix   string
+	}{
+		{"apply", common.DryRunNone, printers.EventsPrinter, "", ""},
+		{"client dry-run", common.DryRunClient, printers.EventsPrinter, "Dry-run strategy: client\n", "[dry-run] "},
+		{"server dry-run", common.DryRunServer, printers.EventsPrinter, "Dry-run strategy: server\n", "[dry-run] "},
+		{"json dry-run", common.DryRunClient, printers.JSONPrinter, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			streams, _, stdout, stderr := genericclioptions.NewTestIOStreams()
+			r := Runner{ioStreams: streams, output: tc.output}
+			id := object.ObjMetadata{GroupKind: schema.GroupKind{Kind: "Pod"}, Name: "demo"}
+			ch := make(chan event.Event, 1)
+			ch <- event.Event{Type: event.ApplyType, ApplyEvent: event.ApplyEvent{Identifier: id, Status: event.ApplySuccessful}}
+			close(ch)
+
+			assert.NoError(t, r.printEvents(ch, tc.strategy))
+			if tc.output == printers.JSONPrinter {
+				assert.Empty(t, stderr.String())
+				assert.NotEmpty(t, stdout.String())
+				for line := range bytes.Lines(stdout.Bytes()) {
+					assert.True(t, json.Valid(line), "invalid JSON event: %s", line)
+				}
+				return
+			}
+			assert.Empty(t, stdout.String())
+			assert.Equal(t, tc.banner+tc.prefix+"pod/demo apply successful\n"+
+				tc.prefix+"apply result: 1 attempted, 1 successful, 0 skipped, 0 failed\n", stderr.String())
+		})
+	}
+}
+
+func TestDryRunEventWriter(t *testing.T) {
+	var out bytes.Buffer
+	w := dryRunEventWriter{out: &out}
+	for _, part := range []string{"first ", "line\nsecond line\n"} {
+		n, err := w.Write([]byte(part))
+		assert.NoError(t, err)
+		assert.Equal(t, len(part), n)
+	}
+	assert.Equal(t, "[dry-run] first line\n[dry-run] second line\n", out.String())
+}
 
 func TestCheckNamespaceExistsWithClient(t *testing.T) {
 	testCases := map[string]struct {
