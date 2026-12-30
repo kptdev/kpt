@@ -690,6 +690,94 @@ status:
 	}
 }
 
+func TestUpdateKptfileKeepsComments(t *testing.T) {
+	origin := `
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: base
+info:
+  description: old
+pipeline:
+  mutators:
+    - image: set-annotations:v0.1
+    - image: set-labels:v0.1
+    - image: set-namespace:v0.1
+`
+	updated := `
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: base
+info:
+  description: new
+pipeline:
+  mutators:
+    - image: set-labels:v0.2
+    - image: set-namespace:v0.1
+    - image: apply-setters:v0.1
+`
+	local := `# owned by team-a
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: local # do not rename
+info:
+  # shown in the catalog
+  description: old
+  keywords:
+    - web
+    - internal # not public
+pipeline:
+  # order matters
+  mutators:
+    # dropped upstream
+    - image: set-annotations:v0.1
+    # labels for billing
+    - image: set-labels:v0.1 # pinned
+    # keep last
+    - image: "set-namespace:v0.1"
+      configMap:
+        namespace: 'team-a' # our namespace
+# end of file
+`
+	expected := `# owned by team-a
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: local # do not rename
+info:
+  # shown in the catalog
+  description: new
+  keywords:
+    - web
+    - internal # not public
+pipeline:
+  # order matters
+  mutators:
+    # labels for billing
+    - image: set-labels:v0.2 # pinned
+    # keep last
+    - image: "set-namespace:v0.1"
+      configMap:
+        namespace: 'team-a' # our namespace
+    - image: apply-setters:v0.1
+# end of file
+`
+
+	dir := writeKptfileToTemp(t, local)
+	err := UpdateKptfile(dir, writeKptfileToTemp(t, updated), writeKptfileToTemp(t, origin), true)
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+
+	c, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.Equal(t, expected, string(c))
+}
+
 func TestMerge(t *testing.T) {
 	testCases := map[string]struct {
 		origin   string
