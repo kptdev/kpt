@@ -801,6 +801,120 @@ metadata:
 `, string(c))
 }
 
+func TestWriteFileMatchesListItems(t *testing.T) {
+	testCases := map[string]struct {
+		existing string
+		content  string
+		expected string
+	}{
+		"quoted multiline string": {
+			existing: "info:\n  description: \"first\\nsecond\\n\"\n",
+			content:  "info:\n  description: |\n    first\n    second\n",
+			expected: "info:\n  description: \"first\\nsecond\\n\"\n",
+		},
+		"config maps that print the same": {
+			existing: `pipeline:
+  mutators:
+    # removed
+    - image: a:v1
+      configMap: {a: "b c:d"}
+    # kept
+    - image: a:v1
+      configMap: {a: b, c: d}
+`,
+			content: `pipeline:
+  mutators:
+    - image: a:v1
+      configMap: {a: b, c: d}
+`,
+			expected: `pipeline:
+  mutators:
+    # kept
+    - image: a:v1
+      configMap: {a: b, c: d}
+`,
+		},
+		"unquoted number in a config map": {
+			existing: `pipeline:
+  mutators:
+    # removed
+    - image: a:v1
+      configMap:
+        replicas: 3
+    # kept
+    - image: a:v1
+      configMap:
+        replicas: 5
+`,
+			content: `pipeline:
+  mutators:
+    - image: a:v1
+      configMap:
+        replicas: "5"
+`,
+			expected: `pipeline:
+  mutators:
+    # kept
+    - image: a:v1
+      configMap:
+        replicas: "5"
+`,
+		},
+		"selectors with the same name": {
+			existing: `selectors:
+  # removed
+  - name: app
+    namespace: one
+  # changed
+  - name: app
+    namespace: two
+`,
+			content: `selectors:
+  - name: app
+    namespace: two
+    labels:
+      tier: web
+`,
+			expected: `selectors:
+  - name: app
+    namespace: two
+    labels:
+      tier: web
+`,
+		},
+		"function name equal to an image": {
+			existing: `pipeline:
+  mutators:
+    # removed
+    - image: other:v1
+      name: set-labels
+    # upgraded
+    - image: set-labels:v1
+`,
+			content: `pipeline:
+  mutators:
+    - image: set-labels:v2
+`,
+			expected: `pipeline:
+  mutators:
+    # upgraded
+    - image: set-labels:v2
+`,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			dir := writeKptfileToTemp(t, tc.existing)
+			assert.NoError(t, WriteFile(dir, yaml.MustParse(tc.content).YNode()))
+
+			c, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+			assert.NoError(t, err)
+			assert.Equal(t, tc.expected, string(c))
+		})
+	}
+}
+
 func TestMerge(t *testing.T) {
 	testCases := map[string]struct {
 		origin   string

@@ -16,8 +16,9 @@ package kptfileutil
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 
 	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"sigs.k8s.io/kustomize/kyaml/yaml"
@@ -53,7 +54,8 @@ func copyFormat(from, to *yaml.Node) {
 	switch to.Kind {
 	case yaml.ScalarNode:
 		quotes := from.Style & (yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle)
-		if quotes != 0 && to.ShortTag() == yaml.NodeTagString && to.Style&(yaml.LiteralStyle|yaml.FoldedStyle) == 0 {
+		isBlock := to.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
+		if quotes != 0 && to.ShortTag() == yaml.NodeTagString && (!isBlock || from.Value == to.Value) {
 			to.Style = quotes
 		}
 	case yaml.MappingNode:
@@ -103,24 +105,38 @@ func copyItemFormat(from, to *yaml.Node) {
 	}
 }
 
+// contentKey ignores field order and scalar types, because marshaling a Kptfile
+// can change both: "replicas: 5" in a configMap becomes "replicas: '5'".
 func contentKey(node *yaml.Node) string {
-	var content any
-	if err := node.Decode(&content); err != nil {
-		return ""
+	var parts []string
+	switch node.Kind {
+	case yaml.MappingNode:
+		for i := 0; i < len(node.Content); i += 2 {
+			parts = append(parts, contentKey(node.Content[i])+":"+contentKey(node.Content[i+1]))
+		}
+		slices.Sort(parts)
+		return "{" + strings.Join(parts, ",") + "}"
+	case yaml.SequenceNode:
+		for _, item := range node.Content {
+			parts = append(parts, contentKey(item))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	default:
+		return strconv.Quote(node.Value)
 	}
-	return fmt.Sprint(content)
 }
 
+// functionKey returns "" for items that are not functions, such as selectors.
 func functionKey(node *yaml.Node) string {
 	var fn kptfilev1.Function
-	if err := node.Decode(&fn); err != nil {
+	if err := node.Decode(&fn); err != nil || (fn.Image == "" && fn.Exec == "") {
 		return ""
 	}
 	if fn.Name != "" {
-		return fn.Name
+		return "name:" + fn.Name
 	}
 	if fn.Exec != "" {
-		return fn.Exec
+		return "exec:" + fn.Exec
 	}
-	return imageMergeKey(fn.Image)
+	return "image:" + imageMergeKey(fn.Image)
 }
