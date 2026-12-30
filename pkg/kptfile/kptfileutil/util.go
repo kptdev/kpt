@@ -76,14 +76,17 @@ func (e *UnknownKptfileResourceError) Error() string {
 	return fmt.Sprintf("unknown resource type %q found in Kptfile", e.GVK.String())
 }
 
+// WriteFile writes a Kptfile to dir. If dir already has a Kptfile, its comments
+// and quotes are kept.
 func WriteFile(dir string, k any) error {
 	const op errors.Op = "kptfileutil.WriteFile"
-	b, err := marshalKptfile(k)
+	existing, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+	if err != nil && !goerrors.Is(err, os.ErrNotExist) {
+		return errors.E(op, errors.IO, kptfilev1.UniquePath(dir), err)
+	}
+	b, err := marshalWithFormatOf(existing, k)
 	if err != nil {
 		return err
-	}
-	if _, err := os.Stat(filepath.Join(dir, kptfilev1.KptFileName)); err != nil && !goerrors.Is(err, os.ErrNotExist) {
-		return errors.E(op, errors.IO, kptfilev1.UniquePath(dir), err)
 	}
 
 	// fyi: perm is ignored if the file already exists
