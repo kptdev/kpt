@@ -690,6 +690,231 @@ status:
 	}
 }
 
+func TestUpdateKptfileKeepsComments(t *testing.T) {
+	origin := `
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: base
+info:
+  description: old
+pipeline:
+  mutators:
+    - image: set-annotations:v0.1
+    - image: set-labels:v0.1
+    - image: set-namespace:v0.1
+`
+	updated := `
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: base
+info:
+  description: new
+pipeline:
+  mutators:
+    - image: set-labels:v0.2
+    - image: set-namespace:v0.1
+    - image: apply-setters:v0.1
+`
+	local := `# owned by team-a
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: local # do not rename
+info:
+  # shown in the catalog
+  description: old
+  keywords:
+    - web
+    - internal # not public
+pipeline:
+  # order matters
+  mutators:
+    # dropped upstream
+    - image: set-annotations:v0.1
+    # labels for billing
+    - image: set-labels:v0.1 # pinned
+    # keep last
+    - image: "set-namespace:v0.1"
+      configMap:
+        namespace: 'team-a' # our namespace
+# end of file
+`
+	expected := `# owned by team-a
+apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: local # do not rename
+info:
+  # shown in the catalog
+  description: new
+  keywords:
+    - web
+    - internal # not public
+pipeline:
+  # order matters
+  mutators:
+    # labels for billing
+    - image: set-labels:v0.2 # pinned
+    # keep last
+    - image: "set-namespace:v0.1"
+      configMap:
+        namespace: 'team-a' # our namespace
+    - image: apply-setters:v0.1
+# end of file
+`
+
+	dir := writeKptfileToTemp(t, local)
+	err := UpdateKptfile(dir, writeKptfileToTemp(t, updated), writeKptfileToTemp(t, origin), true)
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+
+	c, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.Equal(t, expected, string(c))
+}
+
+func TestWriteFileKeepsGivenCommentsAndValues(t *testing.T) {
+	dir := writeKptfileToTemp(t, `
+metadata:
+  name: local # old
+  annotations:
+    enabled: "true" # kept
+`)
+	content := `metadata:
+  name: local # new
+  annotations:
+    enabled: true
+`
+	assert.NoError(t, WriteFile(dir, yaml.MustParse(content).YNode()))
+
+	c, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+	assert.NoError(t, err)
+	assert.Equal(t, `metadata:
+  name: local # new
+  annotations:
+    enabled: true # kept
+`, string(c))
+}
+
+func TestWriteFileMatchesListItems(t *testing.T) {
+	testCases := map[string]struct {
+		existing string
+		content  string
+		expected string
+	}{
+		"quoted multiline string": {
+			existing: "info:\n  description: \"first\\nsecond\\n\"\n",
+			content:  "info:\n  description: |\n    first\n    second\n",
+			expected: "info:\n  description: \"first\\nsecond\\n\"\n",
+		},
+		"config maps that print the same": {
+			existing: `pipeline:
+  mutators:
+    # removed
+    - image: a:v1
+      configMap: {a: "b c:d"}
+    # kept
+    - image: a:v1
+      configMap: {a: b, c: d}
+`,
+			content: `pipeline:
+  mutators:
+    - image: a:v1
+      configMap: {a: b, c: d}
+`,
+			expected: `pipeline:
+  mutators:
+    # kept
+    - image: a:v1
+      configMap: {a: b, c: d}
+`,
+		},
+		"unquoted number in a config map": {
+			existing: `pipeline:
+  mutators:
+    # removed
+    - image: a:v1
+      configMap:
+        replicas: 3
+    # kept
+    - image: a:v1
+      configMap:
+        replicas: 5
+`,
+			content: `pipeline:
+  mutators:
+    - image: a:v1
+      configMap:
+        replicas: "5"
+`,
+			expected: `pipeline:
+  mutators:
+    # kept
+    - image: a:v1
+      configMap:
+        replicas: "5"
+`,
+		},
+		"selectors with the same name": {
+			existing: `selectors:
+  # removed
+  - name: app
+    namespace: one
+  # changed
+  - name: app
+    namespace: two
+`,
+			content: `selectors:
+  - name: app
+    namespace: two
+    labels:
+      tier: web
+`,
+			expected: `selectors:
+  - name: app
+    namespace: two
+    labels:
+      tier: web
+`,
+		},
+		"function name equal to an image": {
+			existing: `pipeline:
+  mutators:
+    # removed
+    - image: other:v1
+      name: set-labels
+    # upgraded
+    - image: set-labels:v1
+`,
+			content: `pipeline:
+  mutators:
+    - image: set-labels:v2
+`,
+			expected: `pipeline:
+  mutators:
+    # upgraded
+    - image: set-labels:v2
+`,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			dir := writeKptfileToTemp(t, tc.existing)
+			assert.NoError(t, WriteFile(dir, yaml.MustParse(tc.content).YNode()))
+
+			c, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+			assert.NoError(t, err)
+			assert.Equal(t, tc.expected, string(c))
+		})
+	}
+}
+
 func TestMerge(t *testing.T) {
 	testCases := map[string]struct {
 		origin   string
