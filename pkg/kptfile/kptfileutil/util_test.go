@@ -778,6 +778,29 @@ pipeline:
 	assert.Equal(t, expected, string(c))
 }
 
+func TestWriteFileKeepsGivenCommentsAndValues(t *testing.T) {
+	dir := writeKptfileToTemp(t, `
+metadata:
+  name: local # old
+  annotations:
+    enabled: "true" # kept
+`)
+	content := `metadata:
+  name: local # new
+  annotations:
+    enabled: true
+`
+	assert.NoError(t, WriteFile(dir, yaml.MustParse(content).YNode()))
+
+	c, err := os.ReadFile(filepath.Join(dir, kptfilev1.KptFileName))
+	assert.NoError(t, err)
+	assert.Equal(t, `metadata:
+  name: local # new
+  annotations:
+    enabled: true # kept
+`, string(c))
+}
+
 func TestMerge(t *testing.T) {
 	testCases := map[string]struct {
 		origin   string

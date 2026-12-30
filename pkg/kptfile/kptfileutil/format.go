@@ -15,6 +15,7 @@
 package kptfileutil
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -52,7 +53,7 @@ func copyFormat(from, to *yaml.Node) {
 	switch to.Kind {
 	case yaml.ScalarNode:
 		quotes := from.Style & (yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle)
-		if quotes != 0 && to.Style&(yaml.LiteralStyle|yaml.FoldedStyle) == 0 {
+		if quotes != 0 && to.ShortTag() == yaml.NodeTagString && to.Style&(yaml.LiteralStyle|yaml.FoldedStyle) == 0 {
 			to.Style = quotes
 		}
 	case yaml.MappingNode:
@@ -64,10 +65,11 @@ func copyFormat(from, to *yaml.Node) {
 	}
 }
 
+// copyComments keeps the comments that to already has.
 func copyComments(from, to *yaml.Node) {
-	to.HeadComment = from.HeadComment
-	to.LineComment = from.LineComment
-	to.FootComment = from.FootComment
+	to.HeadComment = cmp.Or(to.HeadComment, from.HeadComment)
+	to.LineComment = cmp.Or(to.LineComment, from.LineComment)
+	to.FootComment = cmp.Or(to.FootComment, from.FootComment)
 }
 
 func copyFieldFormat(from, to *yaml.Node) {
