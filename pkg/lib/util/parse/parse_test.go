@@ -83,6 +83,13 @@ func Test_pkgURLFromGHURL(t *testing.T) {
 			branches: []string{"test", "main", "main/foo"},
 		},
 		{
+			name:     "with ref with unrelated branch containing ref in middle",
+			ghURL:    "https://github.com/owner/repo/tree/main/foo/bar",
+			want:     "https://github.com/owner/repo.git/foo/bar@main",
+			errS:     "",
+			branches: []string{"test", "main", "team/main/fix"},
+		},
+		{
 			name:  "with ref with nested dir",
 			ghURL: "https://github.com/owner/repo/tree/foobranch/my/nested/pkg",
 			want:  "https://github.com/owner/repo.git/my/nested/pkg@foobranch",

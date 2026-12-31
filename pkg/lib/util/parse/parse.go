@@ -203,12 +203,12 @@ func getRepoBranches(ctx context.Context, repo string) ([]string, error) {
 	return gur.Heads(), nil
 }
 
-// isAmbiguousBranch checks if a given branch name is similar to other branch names.
-// If a branch with an appended slash matches other branches, then it is ambiguous.
+// isAmbiguousBranch checks if a given branch name is a slash-delimited prefix of another branch.
+// For example, branch "main" is ambiguous if "main/foo" also exists, whereas "team/main/fix" is not.
 func isAmbiguousBranch(branch string, branches []string) bool {
 	branch += "/"
 	for _, b := range branches {
-		if strings.Contains(b, branch) {
+		if strings.HasPrefix(b, branch) {
 			return true
 		}
 	}
