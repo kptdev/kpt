@@ -36,7 +36,7 @@ infrastructure (e.g., Config Connector, Crossplane).
 - Go (version is specified in [go.mod](./go.mod))
 - Git (required and checked at runtime)
 - Docker or Podman (for `test-docker` and function runtime tests)
-- KinD (CI uses the version defined in `.github/workflows/e2eEnvironment.yml`)
+- KinD (CI uses the version defined in `.github/workflows/live-e2e.yml`)
 
 ### Build
 
@@ -90,7 +90,7 @@ Use `T` parameter to filter tests by regex (e.g., `T=fnconfig` for function conf
 make test-live-apply
 ```
 
-Requires KinD with Kubernetes versions defined in `jobs.kind.strategy.matrix.version` path of the
+Requires KinD with Kubernetes versions defined in `jobs.live-apply.strategy.matrix.include` in the
 [e2e test workflows](.github/workflows/live-e2e.yml) (specific SHAs pinned in CI). These tests use Kind
 internally. Timeout is 20 minutes.
 
@@ -147,9 +147,6 @@ git config --global user.name "Your Name"
   * Runs on Linux (docker/podman matrix) and macOS
   * Executes: `make all` + `make test-docker`
   * Triggered on PRs (except changes limited to ignored paths like `**.md`) and pushes (pushes exclude dependabot branches)
-* **.github/workflows/e2eEnvironment.yml**: KinD-based e2e tests
-  * Tests Kubernetes versions defined in `jobs.kind.strategy.matrix.version` with KinD (KinD version in `jobs.kind.steps["Install KinD"].with.version`)
-  * Runs `./e2e/live/end-to-end-test.sh -k <K8S_VERSION>`
 * **.github/workflows/live-e2e.yml**: Live apply e2e tests
   * Tests with pinned Kubernetes image SHAs
   * Runs `make test-live-apply` with `K8S_VERSION` environment variable
@@ -166,7 +163,7 @@ git config --global user.name "Your Name"
 
 * **e2e/**: End-to-end test suites
   * Contains testdata directories for function render/eval tests
-  * Live tests in `e2e/live/end-to-end-test.sh`
+  * Live tests in `e2e/live_test.go` with fixtures in `e2e/testdata/live-apply/`
 
 ### Other Notable Directories
 

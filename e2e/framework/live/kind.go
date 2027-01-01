@@ -1,4 +1,4 @@
-// Copyright 2021 The kpt Authors
+// Copyright 2021-2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -47,15 +47,13 @@ func RemoveResourceGroup(t *testing.T) {
 }
 
 func CheckIfResourceGroupInstalled(t *testing.T) bool {
-	cmd := exec.Command("kubectl", "get", "resourcegroups.kpt.dev")
-	output, err := cmd.CombinedOutput()
-	if strings.Contains(string(output), "the server doesn't have a resource type") {
-		return false
-	}
+	// Query the CRD directly. Discovery can be stale just after deletion.
+	cmd := exec.Command("kubectl", "get", "crd", "resourcegroups.kpt.dev", "--ignore-not-found", "-o", "name")
+	output, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("error checking for ResourceGroup CRD: %v", err)
 	}
-	return true
+	return len(output) != 0
 }
 
 func CheckKindClusterAvailable(t *testing.T) bool {

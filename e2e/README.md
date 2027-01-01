@@ -2,18 +2,9 @@
 
 ## kpt live e2e tests
 
-We currently have two different solutions for running e2e tests for the kpt
-live functionality. We are working on reconciling this into one approach that
-we can use consistently.
-
-All e2e tests for live requires that kind is available.
-
-### Testing with go
-
-We have a framework for running e2e tests based on specifying test cases
-under testdata/live-apply folder (tests for other kpt live commands will be
-added). The entry point for the test framework is in
-the `live_test.go` file.
+The Go suite in `live_test.go` runs fixtures from `testdata/live-apply`.
+It requires Docker, kind and kubectl. The suite creates a cluster named
+`live-e2e-test` with a temporary kubeconfig and removes it after the tests.
 
 In order to run all the tests for live apply, there is a make target
 ```sh
@@ -40,14 +31,19 @@ These are the configuration options available in the `config.yaml` file:
  * `stdErr`: Defines the expected output to stdErr after running the command. Defaults to "".
  * `stdOut`: Defines the expected output to stdOut after running the command. Defaults to "".
  * `inventory`: Defines the expected inventory after running the command.
- * `requiresCleanCluster`: Defines whether a new kind cluster should be created prior to running the test.
- * `preinstallResourceGroup`: Defines whether the framework should make sure the RG CRD is available before running the test.
+ * `parallel` allows a test to run concurrently with other namespace-scoped tests.
+ * `noResourceGroup` starts a serial test without the ResourceGroup CRD.
  * `kptArgs`: Defines the arguments that will be used with executing the kpt live command.
 
-## Testing with bash
+### Sequential scenarios
 
-This approach uses a bash script that runs through several scenarios for
-kpt live in sequence. Run it by running
-```sh
-./live/end-to-end-test.sh
-```
+Run `make test-live-apply T=scenarios` to exercise the live package lifecycle.
+The `steps` list in [the scenario fixture](testdata/live-apply/scenarios/config.yaml)
+runs in order in a temporary copy of `resources`. Each step takes a `command`
+array. Use `kpt` or `kubectl` to run the CLI, or `read`, `copy` and `symlink`
+to inspect and prepare files. Use `stdin` for an input file and `as` to impersonate
+a Kubernetes user for one command.
+
+The runner checks `exitCode` (zero by default) and combined output. Use
+`contains` and `excludes` for substrings or `output` for the full event sequence.
+Within a phase, resource events can arrive in any order.

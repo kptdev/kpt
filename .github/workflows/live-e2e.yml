@@ -1,4 +1,4 @@
-# Copyright 2021, 2026 The kpt Authors
+# Copyright 2021-2026 The kpt Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -40,13 +40,17 @@ jobs:
           filters: |
             live:
               - 'api/**'
+              - 'cli/go.mod'
+              - 'cli/go.sum'
               - 'cli/live/**'
               - 'cli/pkg/**'
               - 'e2e/framework/**'
-              - 'e2e/live/**'
+              - 'e2e/live_test.go'
+              - 'e2e/testdata/live-apply/**'
               - 'pkg/**'
               - 'go.mod'
               - 'go.sum'
+              - 'Makefile'
               - '.github/workflows/live-e2e.yml'
 
   live-apply:
@@ -80,8 +84,13 @@ jobs:
         run: |
           K8S_VERSION=$K8S_VERSION make test-live-apply
 
+  # Both required checks now report the result of the same Go suite.
   live-apply-gate:
-    name: live-apply
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [live-apply, live-e2e]
     needs: [changes, live-apply]
     if: always()
     runs-on: ubuntu-latest
