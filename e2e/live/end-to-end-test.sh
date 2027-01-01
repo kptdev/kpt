@@ -666,7 +666,8 @@ printResult
 assertRGInventory "rg-test-namespace" "4"
 printResult
 
-# Apply again, but the ResourceGroup CRD is not re-installed.
+# Apply again after an admin customizes the CRD. The CRD should not be re-installed.
+kubectl patch crd resourcegroups.kpt.dev --type=merge -p '{"spec":{"names":{"shortNames":["rg"]}}}' || exit 1
 echo "kpt live apply e2e/live/testdata/rg-test-case-1a"
 ${BIN_DIR}/kpt live apply e2e/live/testdata/rg-test-case-1a 2>&1 | tee $OUTPUT_DIR/status
 assertNotContains "installing inventory ResourceGroup CRD"  # Not applied again
