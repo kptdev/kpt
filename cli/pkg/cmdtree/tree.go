@@ -123,6 +123,20 @@ type TreeWriterField struct {
 	SubName string
 }
 
+// nearestPackage returns the closest indexed directory at or above dir.
+func nearestPackage(dir string, index map[string][]*yaml.RNode) string {
+	for {
+		if _, ok := index[dir]; ok {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "."
+		}
+		dir = parent
+	}
+}
+
 func (p TreeWriter) packageStructure(nodes []*yaml.RNode) error {
 	indexByPackage := p.index(nodes)
 
@@ -137,22 +151,11 @@ func (p TreeWriter) packageStructure(nodes []*yaml.RNode) error {
 	// nearest ancestor dir that IS in the index, prefixing with the relative path.
 	nonKRM := map[string][]string{}
 	if len(p.NonKRMFiles) > 0 {
-		krmKeys := map[string]bool{}
-		for _, k := range allKeys {
-			krmKeys[k] = true
-		}
 		for dir, files := range p.NonKRMFiles {
-			if krmKeys[dir] {
+			ancestor := nearestPackage(dir, indexByPackage)
+			if ancestor == dir {
 				nonKRM[dir] = append(nonKRM[dir], files...)
 				continue
-			}
-			// Find nearest ancestor that is a known key.
-			ancestor := dir
-			for !krmKeys[ancestor] && ancestor != "." {
-				ancestor = filepath.Dir(ancestor)
-			}
-			if !krmKeys[ancestor] {
-				ancestor = "."
 			}
 			// Prefix filenames with the relative path from ancestor to dir.
 			rel, err := filepath.Rel(ancestor, dir)
@@ -166,20 +169,11 @@ func (p TreeWriter) packageStructure(nodes []*yaml.RNode) error {
 	}
 
 	// add each package to the tree
-	treeIndex := map[string]treeprint.Tree{}
+	treeIndex := map[string]treeprint.Tree{".": tree}
 	labels := map[treeprint.Tree]pkgLabel{}
 	for _, pkg := range allKeys {
-		// create a branch for this package -- search for the parent package and create
-		// the branch under it -- requires that the keys are sorted
-		branch := tree
-		for parent, subTree := range treeIndex {
-			if strings.HasPrefix(pkg, parent) {
-				// found a package whose path is a prefix to our own, use this
-				// package if a closer one isn't found
-				branch = subTree
-				// don't break, continue searching for more closely related ancestors
-			}
-		}
+		// Sorted paths put every ancestor before its descendants.
+		branch := treeIndex[nearestPackage(filepath.Dir(pkg), indexByPackage)]
 
 		// create a new branch for the package
 		createOk := pkg != "." // special edge case logic for tree on current working dir
