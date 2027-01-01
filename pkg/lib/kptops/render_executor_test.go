@@ -34,6 +34,7 @@ import (
 	"github.com/kptdev/kpt/pkg/printer"
 	"github.com/kptdev/kpt/pkg/printer/fake"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 	"sigs.k8s.io/kustomize/kyaml/fn/framework"
 	"sigs.k8s.io/kustomize/kyaml/kio"
@@ -539,6 +540,65 @@ metadata:
 			} else {
 				assert.NotContains(t, output, `Package "root/subpkg":`)
 			}
+		})
+	}
+}
+
+func TestRunPipelineProgress(t *testing.T) {
+	const kptfile = `apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: progress
+pipeline:
+  mutators:
+    - image: example.com/mutate:v1
+`
+	const validator = `  validators:
+    - image: example.com/validate:v1
+`
+	for _, tc := range []struct {
+		name        string
+		pipeline    string
+		interactive bool
+		fail        bool
+		want        []string
+	}{
+		{"interactive", kptfile + validator, true, false, []string{"[----------] 0/2", "[=====-----] 1/2", "[==========] 2/2"}},
+		{"validator fails", kptfile + validator, true, true, []string{"[----------] 0/2", "[=====-----] 1/2"}},
+		{"single step", kptfile, true, false, nil},
+		{"redirected", kptfile + validator, false, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			fs := filesys.MakeFsOnDisk()
+			require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(tc.pipeline)))
+			root, err := newPkgNode(fs, dir, nil)
+			require.NoError(t, err)
+			hctx := &hydrationContext{
+				root:         root,
+				fileSystem:   fs,
+				fnResults:    fnresultv1.NewResultList(),
+				runtime:      &mockFnRuntime{shouldFail: tc.fail, failOnInvocation: 1},
+				showProgress: tc.interactive,
+			}
+			hctx.runnerOptions.InitDefaults(runneroptions.GHCRImagePrefix)
+			var stdout, stderr bytes.Buffer
+			ctx := printer.WithContext(t.Context(), printer.New(&stdout, &stderr))
+			input := []*yaml.RNode{yaml.MustParse("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: data\n")}
+			_, err = root.runPipeline(ctx, hctx, input)
+			if tc.fail {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Empty(t, stdout.String())
+			var got []string
+			for line := range strings.SplitSeq(stderr.String(), "\n") {
+				if bar, ok := strings.CutSuffix(line, " steps complete"); ok {
+					got = append(got, bar)
+				}
+			}
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }

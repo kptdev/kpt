@@ -34,6 +34,7 @@ import (
 	"github.com/kptdev/kpt/pkg/lib/pkg"
 	"github.com/kptdev/kpt/pkg/lib/util/attribution"
 	"github.com/kptdev/kpt/pkg/printer"
+	"k8s.io/cli-runtime/pkg/printers"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 	"sigs.k8s.io/kustomize/kyaml/fn/framework"
@@ -88,6 +89,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 		runnerOptions: e.RunnerOptions,
 		fileSystem:    e.FileSystem,
 		runtime:       e.Runtime,
+		showProgress:  printers.IsTerminal(pr.ErrStream()),
 	}
 
 	kptfile, err := kptfileutil.ReadKptfile(e.FileSystem, e.PkgPath)
@@ -362,6 +364,9 @@ type hydrationContext struct {
 
 	// executedFunctionCnt is the counter for functions that have been executed.
 	executedFunctionCnt int
+
+	// showProgress enables per-package progress bars on interactive stderr.
+	showProgress bool
 
 	// fnResults stores function results gathered
 	// during pipeline execution.
@@ -791,6 +796,7 @@ func (pn *pkgNode) runPipeline(ctx context.Context, hctx *hydrationContext, inpu
 		return nil, err
 	}
 
+	hctx.printPipelineProgress(ctx, pl, 0)
 	mutatedResources, err := pn.runMutators(ctx, hctx, input)
 	if err != nil {
 		return mutatedResources, errors.E(op, hctx.runnerOptions.FullDisplayName, pn.pkg.UniquePath, err)
@@ -803,6 +809,18 @@ func (pn *pkgNode) runPipeline(ctx context.Context, hctx *hydrationContext, inpu
 	pr.Printf("\n")
 
 	return mutatedResources, nil
+}
+
+// Count completed pipeline steps, including those skipped by a CEL condition.
+func (hctx *hydrationContext) printPipelineProgress(ctx context.Context, pl *kptfilev1.Pipeline, completed int) {
+	total := len(pl.Mutators) + len(pl.Validators)
+	if !hctx.showProgress || total < 2 {
+		return
+	}
+	const width = 10
+	filled := width * completed / total
+	printer.FromContextOrDie(ctx).Printf("[%s%s] %d/%d steps complete\n",
+		strings.Repeat("=", filled), strings.Repeat("-", width-filled), completed, total)
 }
 
 // resolveFullDisplayName constructs the "display name" of the current (sub)package
@@ -936,6 +954,7 @@ func (pn *pkgNode) runMutators(ctx context.Context, hctx *hydrationContext, inpu
 		if fnConfigNode != nil {
 			input = append(input, fnConfigNode)
 		}
+		hctx.printPipelineProgress(ctx, pl, i+1)
 	}
 
 	return input, nil
@@ -955,6 +974,7 @@ func (pn *pkgNode) runValidators(ctx context.Context, hctx *hydrationContext, in
 		if err := pn.runSingleValidator(ctx, hctx, input, pl.Validators[i]); err != nil {
 			return err
 		}
+		hctx.printPipelineProgress(ctx, pl, len(pl.Mutators)+i+1)
 	}
 	return nil
 }
