@@ -1,4 +1,4 @@
-// Copyright 2019,2026 The kpt Authors
+// Copyright 2019-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -82,12 +82,14 @@ type Runner struct {
 	force                bool
 	createParents        bool
 	keepPath             bool
+	keepPathDest         string
 }
 
 func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 	const op errors.Op = "cmdget.preRunE"
 	// Track if destination was explicitly provided
 	explicitDest := len(args) > 1
+	r.keepPathDest = ""
 	if len(args) == 1 {
 		args = append(args, pkg.CurDir)
 	} else if filepath.Clean(args[1]) != "." {
@@ -119,6 +121,7 @@ func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 		if err != nil {
 			return errors.E(op, err)
 		}
+		r.keepPathDest = t.Destination
 	}
 
 	r.Get.Git = &t.Git
@@ -148,6 +151,10 @@ func upstreamDestination(git kptfilev1.Git) (string, error) {
 	if dest == "" {
 		dest = filepath.Base(git.Repo)
 	}
+	if !filepath.IsLocal(dest) {
+		return "", fmt.Errorf("invalid package path %q", dest)
+	}
+	dest = filepath.Clean(dest)
 
 	// An inferred destination must be new and stay under the working directory,
 	// even if an existing parent is a symlink.
@@ -156,17 +163,60 @@ func upstreamDestination(git kptfilev1.Git) (string, error) {
 		return "", err
 	}
 	defer root.Close()
+	return dest, checkDestination(root, dest)
+}
+
+func checkDestination(root *os.Root, dest string) error {
 	if _, err := root.Lstat(dest); err == nil {
-		return "", fmt.Errorf("destination directory %q already exists", dest)
+		return fmt.Errorf("destination directory %q already exists", dest)
 	} else if !os.IsNotExist(err) {
-		return "", err
+		return err
 	}
-	return dest, nil
+	return nil
+}
+
+// Fetch away from the inferred parents. They can change during the download,
+// so create them and publish the package through the working directory root.
+func (r *Runner) getWithPath() error {
+	root, err := os.OpenRoot(pkg.CurDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	stage, err := os.MkdirTemp(pkg.CurDir, ".kpt-get-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.RemoveAll(stage) }()
+
+	dest := r.keepPathDest
+	staged := filepath.Join(stage, filepath.Base(dest))
+	cmd := r.Get
+	cmd.Destination, err = filepath.Abs(staged)
+	if err != nil {
+		return err
+	}
+	if err := cmd.Run(r.ctx); err != nil {
+		return err
+	}
+	if err := root.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		return err
+	}
+	if err := checkDestination(root, dest); err != nil {
+		return err
+	}
+	return root.Rename(staged, dest)
 }
 
 func (r *Runner) runE(_ *cobra.Command, _ []string) error {
 	const op errors.Op = "cmdget.runE"
-	if err := r.Get.Run(r.ctx); err != nil {
+	var err error
+	if r.keepPathDest != "" {
+		err = r.getWithPath()
+	} else {
+		err = r.Get.Run(r.ctx)
+	}
+	if err != nil {
 		return errors.E(op, kptfilev1.UniquePath(r.Get.Destination), err)
 	}
 
