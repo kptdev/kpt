@@ -1,5 +1,5 @@
 // Copyright 2019 The Kubernetes Authors.
-// Copyright 2026 The kpt Authors
+// Copyright 2026,2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -271,6 +271,16 @@ apiVersion: v1
 			err:  "must have keys and values separated by",
 		},
 		{
+			name: "match-labels without a value",
+			args: []string{"eval", dir, "--image", "foo:bar", "--match-labels", "app"},
+			err:  `--match-labels must have keys and values separated by =, got "app"`,
+		},
+		{
+			name: "exclude-annotations without a value",
+			args: []string{"eval", dir, "--image", "foo:bar", "--exclude-annotations", "foo"},
+			err:  `--exclude-annotations must have keys and values separated by =, got "foo"`,
+		},
+		{
 			name:    "timeout",
 			args:    []string{"eval", dir, "--image", "foo:bar", "--timeout", "30s"},
 			path:    dir,
@@ -479,6 +489,50 @@ apiVersion: v1
 					t.FailNow()
 				}
 			}
+		})
+	}
+}
+
+func TestParseSelectorMap(t *testing.T) {
+	tests := []struct {
+		name      string
+		selectors []string
+		expected  map[string]string
+		err       string
+	}{
+		{
+			name: "no selectors",
+		},
+		{
+			name:      "key and value",
+			selectors: []string{"app=nginx", "tier=web"},
+			expected:  map[string]string{"app": "nginx", "tier": "web"},
+		},
+		{
+			name:      "value containing =",
+			selectors: []string{"config.kubernetes.io/x=a=b"},
+			expected:  map[string]string{"config.kubernetes.io/x": "a=b"},
+		},
+		{
+			name:      "empty value",
+			selectors: []string{"app="},
+			expected:  map[string]string{"app": ""},
+		},
+		{
+			name:      "missing =",
+			selectors: []string{"app=nginx", "tier"},
+			err:       `--match-labels must have keys and values separated by =, got "tier"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			actual, err := parseSelectorMap("match-labels", tt.selectors)
+			if tt.err != "" {
+				assert.EqualError(t, err, tt.err)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tt.expected, actual)
 		})
 	}
 }

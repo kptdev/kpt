@@ -1,5 +1,5 @@
 // Copyright 2019 The Kubernetes Authors.
-// Copyright 2026 The kpt Authors
+// Copyright 2026,2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -574,7 +574,9 @@ func (r *EvalFnRunner) preRunE(c *cobra.Command, args []string) error {
 				pkgAbsPath)
 		}
 	}
-	r.parseSelectors()
+	if err = r.parseSelectors(); err != nil {
+		return err
+	}
 	r.runFns = RunFns{
 		Ctx:           r.Ctx,
 		Function:      fnSpec,
@@ -603,22 +605,36 @@ func (r *EvalFnRunner) preRunE(c *cobra.Command, args []string) error {
 }
 
 // parses annotation and label based selectors and exclusion from the command line input
-func (r *EvalFnRunner) parseSelectors() {
-	r.Selector.Annotations = parseSelectorMap(r.selectorAnnotations)
-	r.Selector.Labels = parseSelectorMap(r.selectorLabels)
-	r.Exclusion.Annotations = parseSelectorMap(r.excludeAnnotations)
-	r.Exclusion.Labels = parseSelectorMap(r.excludeLabels)
+func (r *EvalFnRunner) parseSelectors() error {
+	var err error
+	if r.Selector.Annotations, err = parseSelectorMap("match-annotations", r.selectorAnnotations); err != nil {
+		return err
+	}
+	if r.Selector.Labels, err = parseSelectorMap("match-labels", r.selectorLabels); err != nil {
+		return err
+	}
+	if r.Exclusion.Annotations, err = parseSelectorMap("exclude-annotations", r.excludeAnnotations); err != nil {
+		return err
+	}
+	if r.Exclusion.Labels, err = parseSelectorMap("exclude-labels", r.excludeLabels); err != nil {
+		return err
+	}
+	return nil
 }
 
-func parseSelectorMap(selectors []string) map[string]string {
+// parseSelectorMap parses key=value pairs. Only the first "=" separates the
+// key from the value, so the value may itself contain "=".
+func parseSelectorMap(flag string, selectors []string) (map[string]string, error) {
 	if len(selectors) == 0 {
-		return nil
+		return nil, nil
 	}
 	result := make(map[string]string)
 	for _, s := range selectors {
-		parts := strings.Split(s, "=")
-		key, value := parts[0], parts[1]
+		key, value, found := strings.Cut(s, "=")
+		if !found {
+			return nil, fmt.Errorf("--%s must have keys and values separated by =, got %q", flag, s)
+		}
 		result[key] = value
 	}
-	return result
+	return result, nil
 }
