@@ -1,4 +1,4 @@
-// Copyright 2021 The kpt Authors
+// Copyright 2021,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,8 +15,10 @@
 package apply
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -36,6 +38,7 @@ import (
 	"k8s.io/kubectl/pkg/cmd/util"
 	"sigs.k8s.io/cli-utils/cmd/flagutils"
 	"sigs.k8s.io/cli-utils/pkg/apply"
+	"sigs.k8s.io/cli-utils/pkg/apply/event"
 	"sigs.k8s.io/cli-utils/pkg/common"
 	"sigs.k8s.io/cli-utils/pkg/inventory"
 	"sigs.k8s.io/cli-utils/pkg/printers"
@@ -283,7 +286,10 @@ func runApply(r *Runner, invInfo inventory.Info, objs []*unstructured.Unstructur
 		PruneTimeout:           r.pruneTimeout,
 		InventoryPolicy:        r.inventoryPolicy,
 	})
+	return r.printEvents(ch, dryRunStrategy)
+}
 
+func (r *Runner) printEvents(ch <-chan event.Event, dryRunStrategy common.DryRunStrategy) error {
 	// Print the preview strategy unless the output format is json.
 	if dryRunStrategy.ClientOrServerDryRun() && r.output != printers.JSONPrinter {
 		if dryRunStrategy.ServerDryRun() {
@@ -301,6 +307,9 @@ func runApply(r *Runner, invInfo inventory.Info, objs []*unstructured.Unstructur
 	if r.output != printers.JSONPrinter {
 		printerStreams.Out = r.ioStreams.ErrOut
 	}
+	if r.output == printers.EventsPrinter && dryRunStrategy.ClientOrServerDryRun() {
+		printerStreams.Out = &dryRunEventWriter{out: printerStreams.Out}
+	}
 	var printer cliutilsprinter.Printer
 	if r.alpha && r.output == printers.TablePrinter {
 		printer = &alphaprinterstable.Printer{
@@ -310,6 +319,30 @@ func runApply(r *Runner, invInfo inventory.Info, objs []*unstructured.Unstructur
 		printer = printers.GetPrinter(r.output, printerStreams)
 	}
 	return printer.Print(ch, dryRunStrategy, r.printStatusEvents)
+}
+
+// Mark every event and summary line, even if the strategy banner has scrolled off screen.
+type dryRunEventWriter struct {
+	out       io.Writer
+	continued bool
+}
+
+func (w *dryRunEventWriter) Write(p []byte) (int, error) {
+	written := 0
+	for line := range bytes.Lines(p) {
+		if !w.continued {
+			if _, err := io.WriteString(w.out, "[dry-run] "); err != nil {
+				return written, err
+			}
+		}
+		n, err := w.out.Write(line)
+		written += n
+		if err != nil {
+			return written, err
+		}
+		w.continued = line[len(line)-1] != '\n'
+	}
+	return written, nil
 }
 
 func checkNamespaceExists(clientset kubernetes.Interface, namespace string) error {

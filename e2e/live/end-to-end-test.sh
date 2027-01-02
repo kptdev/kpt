@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 ###########################################################################
-# Copyright 2020, 2026 The kpt Authors
+# Copyright 2020-2026 The kpt Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -781,19 +781,19 @@ echo "kpt live apply --dry-run e2e/live/testdata/rg-test-case-1a"
 ${BIN_DIR}/kpt live apply --dry-run e2e/live/testdata/rg-test-case-1a 2>&1 | tee $OUTPUT_DIR/status
 assertKptLiveApplyEquals << EOF
 Dry-run strategy: client
-inventory update started
-inventory update finished
-apply phase started
-namespace/rg-test-namespace apply successful
-apply phase finished
-apply phase started
-pod/pod-a apply successful
-pod/pod-b apply successful
-pod/pod-c apply successful
-apply phase finished
-inventory update started
-inventory update finished
-apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+[dry-run] inventory update started
+[dry-run] inventory update finished
+[dry-run] apply phase started
+[dry-run] namespace/rg-test-namespace apply successful
+[dry-run] apply phase finished
+[dry-run] apply phase started
+[dry-run] pod/pod-a apply successful
+[dry-run] pod/pod-b apply successful
+[dry-run] pod/pod-c apply successful
+[dry-run] apply phase finished
+[dry-run] inventory update started
+[dry-run] inventory update finished
+[dry-run] apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
 EOF
 printResult
 
@@ -912,23 +912,23 @@ cp -f e2e/live/testdata/rg-test-case-1a/resourcegroup.yaml e2e/live/testdata/rg-
 ${BIN_DIR}/kpt live apply --dry-run e2e/live/testdata/rg-test-case-1b 2>&1 | tee $OUTPUT_DIR/status
 assertKptLiveApplyEquals << EOF
 Dry-run strategy: client
-inventory update started
-inventory update finished
-apply phase started
-namespace/rg-test-namespace apply successful
-apply phase finished
-apply phase started
-pod/pod-b apply successful
-pod/pod-c apply successful
-pod/pod-d apply successful
-apply phase finished
-prune phase started
-pod/pod-a prune successful
-prune phase finished
-inventory update started
-inventory update finished
-apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
-prune result: 1 attempted, 1 successful, 0 skipped, 0 failed
+[dry-run] inventory update started
+[dry-run] inventory update finished
+[dry-run] apply phase started
+[dry-run] namespace/rg-test-namespace apply successful
+[dry-run] apply phase finished
+[dry-run] apply phase started
+[dry-run] pod/pod-b apply successful
+[dry-run] pod/pod-c apply successful
+[dry-run] pod/pod-d apply successful
+[dry-run] apply phase finished
+[dry-run] prune phase started
+[dry-run] pod/pod-a prune successful
+[dry-run] prune phase finished
+[dry-run] inventory update started
+[dry-run] inventory update finished
+[dry-run] apply result: 4 attempted, 4 successful, 0 skipped, 0 failed
+[dry-run] prune result: 1 attempted, 1 successful, 0 skipped, 0 failed
 EOF
 printResult
 
