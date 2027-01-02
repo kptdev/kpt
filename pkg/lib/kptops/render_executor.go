@@ -62,9 +62,6 @@ type Renderer struct {
 	// Output is the writer to which the output resources are written
 	Output io.Writer
 
-	// ResourceOutput writes YAML documents directly instead of wrapping them in a ResourceList.
-	ResourceOutput kio.Writer
-
 	// RunnerOptions contains options controlling function execution.
 	RunnerOptions runneroptions.RunnerOptions
 
@@ -77,7 +74,6 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	const op errors.Op = "fn.render"
 
 	pr := printer.FromContextOrDie(ctx)
-	inPlace := e.Output == nil && e.ResourceOutput == nil
 
 	root, err := newPkgNode(e.FileSystem, e.PkgPath, nil)
 	if err != nil {
@@ -102,7 +98,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	// Non-KRM pre-scan, before any pipeline starts. See krmvalidate.Scan.
 	preScanResult, preScanErr := krmvalidate.Scan(e.FileSystem, e.PkgPath, pr.Printf)
 	if preScanErr != nil {
-		if inPlace {
+		if e.Output == nil {
 			updateRenderStatus(hctx, preScanErr)
 		}
 		return hctx.fnResults, errors.E(op, root.pkg.UniquePath, preScanErr)
@@ -129,7 +125,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	cancel()
 
 	if hydErr != nil && !hctx.saveOnRenderFailure {
-		if inPlace {
+		if e.Output == nil {
 			updateRenderStatus(hctx, hydErr)
 		}
 		_ = e.saveFnResults(ctx, hctx.fnResults)
@@ -139,14 +135,14 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	// adjust the relative paths of the resources.
 	err = adjustRelPath(hctx)
 	if err != nil {
-		if inPlace {
+		if e.Output == nil {
 			updateRenderStatus(hctx, err)
 		}
 		return nil, err
 	}
 
 	if err = trackOutputFiles(hctx); err != nil {
-		if inPlace {
+		if e.Output == nil {
 			updateRenderStatus(hctx, err)
 		}
 		return nil, err
@@ -157,7 +153,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	at := attribution.Attributor{Resources: hctx.root.resources, CmdGroup: "fn"}
 	at.Process()
 
-	if inPlace {
+	if e.Output == nil {
 		// the intent of the user is to modify resources in-place
 		// Only write resources if hydration succeeded OR save-on-render-failure is enabled
 		if hydErr == nil || hctx.saveOnRenderFailure {
@@ -188,16 +184,15 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 		}
 		e.printPipelineExecutionSummary(pr, *hctx, hydErr)
 	} else if hydErr == nil {
-		writer := e.ResourceOutput
-		if writer == nil {
-			writer = &kio.ByteWriter{
-				Writer:                e.Output,
-				KeepReaderAnnotations: true,
-				WrappingAPIVersion:    kio.ResourceListAPIVersion,
-				WrappingKind:          kio.ResourceListKind,
-			}
-			preserveResourceListComments(hctx.root.resources)
+		// the intent of the user is to write the resources to either stdout|unwrapped|<OUT_DIR>
+		// so, write the resources to provided e.Output which will be written to appropriate destination by cobra layer
+		writer := &kio.ByteWriter{
+			Writer:                e.Output,
+			KeepReaderAnnotations: true,
+			WrappingAPIVersion:    kio.ResourceListAPIVersion,
+			WrappingKind:          kio.ResourceListKind,
 		}
+		preserveResourceListComments(hctx.root.resources)
 		err = writer.Write(hctx.root.resources)
 		if err != nil {
 			return nil, fmt.Errorf("failed to write resources: %w", err)
@@ -205,7 +200,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	}
 
 	if hydErr != nil {
-		if inPlace {
+		if e.Output == nil {
 			updateRenderStatus(hctx, hydErr)
 		}
 		_ = e.saveFnResults(ctx, hctx.fnResults) // Ignore save error to avoid masking hydration error
@@ -214,7 +209,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 
 	saveErr := e.saveFnResults(ctx, hctx.fnResults)
 
-	if inPlace {
+	if e.Output == nil {
 		updateRenderStatus(hctx, saveErr)
 	}
 

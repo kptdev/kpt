@@ -83,26 +83,51 @@ func WriteFnOutput(dest, content string, fromStdin bool, w io.Writer) error {
 
 // WriteToOutput reads the input from r and writes the output to either w or outDir
 func WriteToOutput(r io.Reader, w io.Writer, outDir string) error {
+	var outputs []kio.Writer
+	if outDir != "" {
+		err := os.MkdirAll(outDir, 0755)
+		if err != nil {
+			return fmt.Errorf("failed to create output directory %q: %w", outDir, err)
+		}
+		outputs = []kio.Writer{&kio.LocalPackageWriter{PackagePath: outDir}}
+	} else {
+		outputs = []kio.Writer{&kio.ByteWriter{
+			Writer: w,
+			ClearAnnotations: []string{kioutil.IndexAnnotation, kioutil.PathAnnotation,
+				kioutil.LegacyIndexAnnotation, kioutil.LegacyPathAnnotation}}, // nolint:staticcheck
+		}
+	}
+
 	return kio.Pipeline{
 		Inputs:  []kio.Reader{&kio.ByteReader{Reader: r, PreserveSeqIndent: true, WrapBareSeqNode: true}},
-		Outputs: []kio.Writer{UnwrappedOutput(w, outDir)}}.Execute()
+		Filters: []kio.Filter{kio.FilterFunc(preserveAnnotationComments)},
+		Outputs: outputs}.Execute()
 }
 
-// UnwrappedOutput writes YAML documents to w or to their files under outDir.
-func UnwrappedOutput(w io.Writer, outDir string) kio.Writer {
-	if outDir != "" {
-		return kio.WriterFunc(func(nodes []*yaml.RNode) error {
-			if err := os.MkdirAll(outDir, 0755); err != nil {
-				return fmt.Errorf("failed to create output directory %q: %w", outDir, err)
+// When metadata is the last field of a ResourceList item, the YAML reader
+// can attach its footer to a file annotation that the writer will remove.
+func preserveAnnotationComments(nodes []*yaml.RNode) ([]*yaml.RNode, error) {
+	for _, node := range nodes {
+		meta := node.Field("metadata")
+		if meta == nil {
+			continue
+		}
+		annotations := meta.Value.Field("annotations")
+		if annotations == nil {
+			continue
+		}
+		for _, key := range []string{kioutil.IndexAnnotation, kioutil.PathAnnotation, kioutil.SeqIndentAnnotation,
+			kioutil.LegacyIndexAnnotation, kioutil.LegacyPathAnnotation} { // nolint:staticcheck
+			field := annotations.Value.Field(key)
+			if field == nil || field.Key.YNode().FootComment == "" {
+				continue
 			}
-			return kio.LocalPackageWriter{PackagePath: outDir}.Write(nodes)
-		})
+			footer := &meta.Key.YNode().FootComment
+			*footer = strings.TrimSuffix(field.Key.YNode().FootComment+"\n"+*footer, "\n")
+			field.Key.YNode().FootComment = ""
+		}
 	}
-	return &kio.ByteWriter{
-		Writer: w,
-		ClearAnnotations: []string{kioutil.IndexAnnotation, kioutil.PathAnnotation,
-			kioutil.LegacyIndexAnnotation, kioutil.LegacyPathAnnotation}, // nolint:staticcheck
-	}
+	return nodes, nil
 }
 
 // CheckDirectoryNotPresent returns error if the directory already exists

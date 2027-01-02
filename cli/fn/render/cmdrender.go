@@ -1,4 +1,4 @@
-// Copyright 2021-2027 The kpt Authors
+// Copyright 2021,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,8 +16,10 @@
 package render
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/kptdev/kpt/api/runneroptions"
@@ -139,6 +141,13 @@ func (r *Runner) runE(_ *cobra.Command, _ []string) error {
 	if err := r.RunnerOptions.ValidatePrefix(); err != nil {
 		return err
 	}
+	var output io.Writer
+	outContent := bytes.Buffer{}
+	if r.dest != "" {
+		// this means the output should be written to another destination
+		// capture the content to be written
+		output = &outContent
+	}
 	absPkgPath, _, err := pathutil.ResolveAbsAndRelPaths(r.pkgPath)
 	if err != nil {
 		return err
@@ -146,20 +155,13 @@ func (r *Runner) runE(_ *cobra.Command, _ []string) error {
 	executor := kptops.Renderer{
 		PkgPath:        absPkgPath,
 		ResultsDirPath: r.resultsDirPath,
+		Output:         output,
 		RunnerOptions:  r.RunnerOptions,
 		FileSystem:     filesys.FileSystemOrOnDisk{},
 	}
-	out := printer.FromContextOrDie(r.ctx).OutStream()
-	switch r.dest {
-	case "":
-		// Render in place.
-	case cmdutil.Stdout:
-		executor.Output = out
-	case cmdutil.Unwrap:
-		executor.ResourceOutput = cmdutil.UnwrappedOutput(out, "")
-	default:
-		executor.ResourceOutput = cmdutil.UnwrappedOutput(nil, r.dest)
+	if _, err := executor.Execute(r.ctx); err != nil {
+		return err
 	}
-	_, err = executor.Execute(r.ctx)
-	return err
+
+	return cmdutil.WriteFnOutput(r.dest, outContent.String(), false, printer.FromContextOrDie(r.ctx).OutStream())
 }

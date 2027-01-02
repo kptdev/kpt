@@ -1,4 +1,4 @@
-// Copyright 2022,2025-2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -31,9 +31,11 @@ import (
 	"github.com/kptdev/kpt/pkg/kptfile/kptfileutil"
 	"github.com/kptdev/kpt/pkg/lib/krmvalidate"
 	"github.com/kptdev/kpt/pkg/lib/pkg"
+	"github.com/kptdev/kpt/pkg/lib/util/cmdutil"
 	"github.com/kptdev/kpt/pkg/printer"
 	"github.com/kptdev/kpt/pkg/printer/fake"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 	"sigs.k8s.io/kustomize/kyaml/fn/framework"
 	"sigs.k8s.io/kustomize/kyaml/kio"
@@ -441,6 +443,66 @@ metadata:
 	assert.Contains(t, outputBuffer.String(), "Timed out: pipeline execution timeout of 100ms exceeded")
 	// kpt must not have waited for the function to finish
 	assert.Less(t, time.Since(start), 10*time.Second)
+}
+
+func TestRenderOutputDocumentComments(t *testing.T) {
+	const kptfile = `apiVersion: kpt.dev/v1
+kind: Kptfile
+metadata:
+  name: comments
+pipeline:
+  mutators:
+  - image: example.com/pass:v1
+  - image: example.com/pass:v1
+  - image: example.com/pass:v1
+`
+	const input = `# start a
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: a
+
+# end a
+---
+# start b
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: b
+
+# end b
+`
+	dir := t.TempDir()
+	fs := filesys.MakeFsOnDisk()
+	require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(kptfile)))
+	require.NoError(t, fs.WriteFile(filepath.Join(dir, "config.yaml"), []byte(input)))
+	var output bytes.Buffer
+	r := Renderer{PkgPath: dir, FileSystem: fs, Runtime: &mockFnRuntime{}, Output: &output}
+	r.RunnerOptions.InitDefaults(runneroptions.GHCRImagePrefix)
+	_, err := r.Execute(fake.CtxWithDefaultPrinter())
+	require.NoError(t, err)
+
+	for _, mode := range []string{cmdutil.Stdout, cmdutil.Unwrap, "directory"} {
+		t.Run(mode, func(t *testing.T) {
+			dest := mode
+			if mode == "directory" {
+				dest = filepath.Join(t.TempDir(), "out")
+			}
+			var out bytes.Buffer
+			require.NoError(t, cmdutil.WriteFnOutput(dest, output.String(), false, &out))
+			got := out.String()
+			if mode == "directory" {
+				data, err := fs.ReadFile(filepath.Join(dest, "config.yaml"))
+				require.NoError(t, err)
+				got = string(data)
+			}
+			assert.Equal(t, 4, strings.Count(got, "#"))
+			assert.Regexp(t, `(?s)# start a.*name: a.*# end a.*# start b.*name: b.*# end b`, got)
+			if mode != cmdutil.Stdout {
+				assert.Contains(t, got, "# end a\n---\n# start b")
+			}
+		})
+	}
 }
 
 func TestRunPipeline_SubpkgNameDisplay(t *testing.T) {

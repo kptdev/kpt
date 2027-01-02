@@ -1,4 +1,4 @@
-// Copyright 2021-2027 The kpt Authors
+// Copyright 2021,2026 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,9 +15,7 @@
 package render
 
 import (
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -28,71 +26,7 @@ import (
 	"github.com/kptdev/kpt/pkg/printer/fake"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
-
-func TestRenderDocumentComments(t *testing.T) {
-	if _, err := exec.LookPath("cat"); err != nil {
-		t.Skip("cat is required for the test pipeline")
-	}
-	const kptfile = `apiVersion: kpt.dev/v1
-kind: Kptfile
-metadata:
-  name: comments
-pipeline:
-  mutators:
-  - exec: cat
-  - exec: cat
-  - exec: cat
-`
-	const input = `# start a
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: a
-
-# end a
----
-# start b
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: b
-
-# end b
-`
-	dir := t.TempDir()
-	source := filepath.Join(dir, "config.yaml")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "Kptfile"), []byte(kptfile), 0600))
-	require.NoError(t, os.WriteFile(source, []byte(input), 0600))
-	for _, mode := range []string{"stdout", "unwrap", "directory"} {
-		t.Run(mode, func(t *testing.T) {
-			dest := mode
-			if mode == "directory" {
-				dest = filepath.Join(t.TempDir(), "out")
-			}
-			var out strings.Builder
-			cmd := NewRunner(fake.CtxWithPrinter(&out, io.Discard), "kpt").Command
-			cmd.SetArgs([]string{dir, "--allow-exec", "--output", dest})
-			require.NoError(t, cmd.Execute())
-			switch mode {
-			case "stdout":
-				assert.Contains(t, out.String(), "kind: ResourceList")
-				assert.Regexp(t, `(?s)# start a.*name: a.*# end a.*# start b.*name: b.*# end b`, out.String())
-				assert.Equal(t, 4, strings.Count(out.String(), "#"))
-			case "unwrap":
-				assert.Contains(t, out.String(), input)
-			case "directory":
-				data, err := os.ReadFile(filepath.Join(dest, "config.yaml"))
-				require.NoError(t, err)
-				assert.Equal(t, input, string(data))
-			}
-			data, err := os.ReadFile(source)
-			require.NoError(t, err)
-			assert.Equal(t, input, string(data))
-		})
-	}
-}
 
 func TestCmd_flagAndArgParsing_Symlink(t *testing.T) {
 	dir := t.TempDir()
