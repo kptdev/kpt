@@ -1,4 +1,4 @@
-// Copyright 2021,2026 The kpt Authors
+// Copyright 2021-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -17,6 +17,7 @@ package apply
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -85,6 +86,35 @@ func TestDryRunEventWriter(t *testing.T) {
 		assert.Equal(t, len(part), n)
 	}
 	assert.Equal(t, "[dry-run] first line\n[dry-run] second line\n", out.String())
+}
+
+func TestDryRunEventWriterErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		limit int
+		want  int
+	}{
+		{"prefix", 0, 0},
+		{"partial event", len("[dry-run] ab"), 2},
+		{"second prefix", len("[dry-run] abc\n"), 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := dryRunEventWriter{out: &limitedWriter{remaining: tc.limit}}
+			n, err := w.Write([]byte("abc\ndef\n"))
+			assert.ErrorIs(t, err, io.ErrShortWrite)
+			assert.Equal(t, tc.want, n, "only event bytes count toward the caller's write")
+		})
+	}
+}
+
+type limitedWriter struct{ remaining int }
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	if len(p) > w.remaining {
+		return w.remaining, io.ErrShortWrite
+	}
+	w.remaining -= len(p)
+	return len(p), nil
 }
 
 func TestCheckNamespaceExistsWithClient(t *testing.T) {
