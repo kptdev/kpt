@@ -1,4 +1,4 @@
-// Copyright 2022, 2025-2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -34,7 +34,7 @@ import (
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
 
-func TestStatusRenderer(t *testing.T) {
+func TestRendererRenderStatus(t *testing.T) {
 	const header = `apiVersion: kpt.dev/v1
 kind: Kptfile
 metadata:
@@ -48,7 +48,7 @@ metadata:
 `
 	var options runneroptions.RunnerOptions
 	options.InitDefaults(runneroptions.GHCRImagePrefix)
-	r := NewStatusRenderer(options)
+	r := NewRenderer(options)
 	fs := filesys.MakeFsOnDisk()
 	for _, tc := range []struct {
 		name string
@@ -62,7 +62,7 @@ metadata:
 			require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(header+pipeline)))
 			mock := &mockFnRuntime{shouldFail: tc.fail, failOnInvocation: 1}
 			opts := fn.RenderOptions{PkgPath: dir, Runtime: mock}
-			status, err := r.RenderWithStatus(t.Context(), fs, opts)
+			status, err := r.Render(t.Context(), fs, opts)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -88,19 +88,15 @@ metadata:
 	t.Run("no steps", func(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(header)))
-		status, err := r.RenderWithStatus(t.Context(), fs, fn.RenderOptions{PkgPath: dir})
+		status, err := r.Render(t.Context(), fs, fn.RenderOptions{PkgPath: dir})
 		require.NoError(t, err)
 		assert.Nil(t, status)
 	})
 
-	t.Run("legacy result list", func(t *testing.T) {
-		dir := t.TempDir()
-		require.NoError(t, fs.WriteFile(filepath.Join(dir, "Kptfile"), []byte(header+pipeline)))
-		opts := fn.RenderOptions{PkgPath: dir, Runtime: &mockFnRuntime{}}
-		results, err := NewRenderer(options).Render(t.Context(), fs, opts)
-		require.NoError(t, err)
-		require.NotNil(t, results)
-		assert.Len(t, results.Items, 2)
+	t.Run("error before any steps", func(t *testing.T) {
+		status, err := r.Render(t.Context(), fs, fn.RenderOptions{PkgPath: filepath.Join(t.TempDir(), "missing")})
+		require.Error(t, err)
+		assert.Nil(t, status)
 	})
 }
 

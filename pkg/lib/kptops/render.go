@@ -1,4 +1,4 @@
-// Copyright 2022, 2025-2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -20,7 +20,6 @@ import (
 	"io"
 	"os"
 
-	fnresultv1 "github.com/kptdev/kpt/api/fnresult/v1"
 	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"github.com/kptdev/kpt/api/runneroptions"
 	"github.com/kptdev/kpt/pkg/fn"
@@ -30,14 +29,7 @@ import (
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
 
-// NewStatusRenderer returns a renderer that reports the structured pipeline status.
-func NewStatusRenderer(runnerOptions runneroptions.RunnerOptions) fn.StatusRenderer {
-	return &renderer{runnerOptions: runnerOptions}
-}
-
-// NewRenderer returns a renderer that reports a flat list of function results.
-//
-// Deprecated: use NewStatusRenderer to retain pipeline step details.
+// NewRenderer returns a renderer that reports the structured pipeline status.
 func NewRenderer(runnerOptions runneroptions.RunnerOptions) fn.Renderer {
 	return &renderer{runnerOptions: runnerOptions}
 }
@@ -46,30 +38,21 @@ type renderer struct {
 	runnerOptions runneroptions.RunnerOptions
 }
 
-func (r *renderer) RenderWithStatus(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*kptfilev1.RenderStatus, error) {
-	rr := r.executor(pkg, opts)
-	hctx := &hydrationContext{}
-	_, err := rr.execute(printer.WithContext(ctx, &packagePrinter{}), hctx)
-	return buildRenderStatus(hctx, err), err
-}
-
-func (r *renderer) Render(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*fnresultv1.ResultList, error) {
-	rr := r.executor(pkg, opts)
-	return rr.Execute(printer.WithContext(ctx, &packagePrinter{}))
-}
-
-func (r *renderer) executor(pkg filesys.FileSystem, opts fn.RenderOptions) *Renderer {
+func (r *renderer) Render(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*kptfilev1.RenderStatus, error) {
 	// TODO: deal with this
 	// if opts.DisplayName != "" && r.runnerOptions.RootDisplayName == "" { //nolint:staticcheck // SA1019
 	//	 r.runnerOptions.RootDisplayName = opts.DisplayName //nolint:staticcheck // SA1019
 	// }
 
-	return &Renderer{
+	rr := Renderer{
 		PkgPath:       opts.PkgPath,
 		Runtime:       opts.Runtime,
 		FileSystem:    pkg,
 		RunnerOptions: r.runnerOptions,
 	}
+	hctx := &hydrationContext{}
+	_, err := rr.execute(printer.WithContext(ctx, &packagePrinter{}), hctx)
+	return buildRenderStatus(hctx, err), err
 }
 
 type packagePrinter struct{}

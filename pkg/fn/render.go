@@ -1,4 +1,4 @@
-// Copyright 2022, 2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -17,7 +17,6 @@ package fn
 import (
 	"context"
 
-	fnresultv1 "github.com/kptdev/kpt/api/fnresult/v1"
 	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
@@ -34,15 +33,8 @@ type RenderOptions struct {
 	DisplayName string
 }
 
-// StatusRenderer renders a package and reports the mutation and validation steps.
-type StatusRenderer interface {
-	// RenderWithStatus returns partial results on failure and nil if no steps were recorded.
-	RenderWithStatus(ctx context.Context, pkg filesys.FileSystem, opts RenderOptions) (*kptfilev1.RenderStatus, error)
-}
-
-// Renderer renders a package and reports a flat list of function results.
-//
-// Deprecated: use StatusRenderer to retain pipeline step details.
+// Renderer renders a package and reports the mutation and validation steps.
 type Renderer interface {
-	Render(ctx context.Context, pkg filesys.FileSystem, opts RenderOptions) (*fnresultv1.ResultList, error)
+	// Render returns partial results on failure and nil if no steps were recorded.
+	Render(ctx context.Context, pkg filesys.FileSystem, opts RenderOptions) (*kptfilev1.RenderStatus, error)
 }
