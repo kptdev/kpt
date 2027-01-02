@@ -1,4 +1,4 @@
-// Copyright 2022, 2025-2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -20,7 +20,7 @@ import (
 	"io"
 	"os"
 
-	fnresultv1 "github.com/kptdev/kpt/api/fnresult/v1"
+	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"github.com/kptdev/kpt/api/runneroptions"
 	"github.com/kptdev/kpt/pkg/fn"
 	"github.com/kptdev/kpt/pkg/lib/pkg"
@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
 
+// NewRenderer returns a renderer that reports the structured pipeline status.
 func NewRenderer(runnerOptions runneroptions.RunnerOptions) fn.Renderer {
 	return &renderer{runnerOptions: runnerOptions}
 }
@@ -37,9 +38,7 @@ type renderer struct {
 	runnerOptions runneroptions.RunnerOptions
 }
 
-var _ fn.Renderer = &renderer{}
-
-func (r *renderer) Render(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*fnresultv1.ResultList, error) {
+func (r *renderer) Render(ctx context.Context, pkg filesys.FileSystem, opts fn.RenderOptions) (*kptfilev1.RenderStatus, error) {
 	// TODO: deal with this
 	// if opts.DisplayName != "" && r.runnerOptions.RootDisplayName == "" { //nolint:staticcheck // SA1019
 	//	 r.runnerOptions.RootDisplayName = opts.DisplayName //nolint:staticcheck // SA1019
@@ -51,7 +50,9 @@ func (r *renderer) Render(ctx context.Context, pkg filesys.FileSystem, opts fn.R
 		FileSystem:    pkg,
 		RunnerOptions: r.runnerOptions,
 	}
-	return rr.Execute(printer.WithContext(ctx, &packagePrinter{}))
+	hctx := &hydrationContext{}
+	_, err := rr.execute(printer.WithContext(ctx, &packagePrinter{}), hctx)
+	return buildRenderStatus(hctx, err), err
 }
 
 type packagePrinter struct{}
