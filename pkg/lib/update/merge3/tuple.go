@@ -19,6 +19,7 @@ import (
 
 	"sigs.k8s.io/kustomize/kyaml/kio/filters"
 	"sigs.k8s.io/kustomize/kyaml/kio/kioutil"
+	"sigs.k8s.io/kustomize/kyaml/openapi"
 	"sigs.k8s.io/kustomize/kyaml/yaml"
 	"sigs.k8s.io/kustomize/kyaml/yaml/walk"
 )
@@ -29,6 +30,7 @@ type tuple struct {
 	updated,
 	dest *yaml.RNode
 
+	schema        *openapi.ResourceSchema
 	preserveNulls bool
 }
 
@@ -45,6 +47,7 @@ func (t *tuple) merge() (*yaml.RNode, error) {
 	return walk.Walker{
 		// modified Visitor
 		Visitor: visitor,
+		Schema:  t.schema,
 
 		// same as in merge3.Merge()
 		VisitKeysAsScalars: true,
@@ -91,8 +94,20 @@ type tuples struct {
 	tuplelist
 
 	matcher filters.ResourceMatcher
+	schemas map[yaml.TypeMeta]*openapi.ResourceSchema
 
 	preserveNulls bool
+}
+
+func (ts *tuples) schemaFor(node *yaml.RNode) *openapi.ResourceSchema {
+	if len(ts.schemas) == 0 || node == nil {
+		return nil
+	}
+	meta, err := node.GetMeta()
+	if err != nil || meta.Kind == "" || meta.APIVersion == "" {
+		return nil
+	}
+	return ts.schemas[yaml.TypeMeta{Kind: meta.Kind, APIVersion: meta.APIVersion}]
 }
 
 // addOriginal adds an original node to the list, returning an error if such a Resource had already been added
@@ -107,7 +122,7 @@ func (ts *tuples) addOriginal(node *yaml.RNode) error {
 			return nil
 		}
 	}
-	ts.tuplelist = append(ts.tuplelist, &tuple{original: node, preserveNulls: ts.preserveNulls})
+	ts.tuplelist = append(ts.tuplelist, &tuple{original: node, schema: ts.schemaFor(node), preserveNulls: ts.preserveNulls})
 	return nil
 }
 
@@ -123,7 +138,7 @@ func (ts *tuples) addUpdated(node *yaml.RNode) error {
 			return nil
 		}
 	}
-	ts.tuplelist = append(ts.tuplelist, &tuple{updated: node, preserveNulls: ts.preserveNulls})
+	ts.tuplelist = append(ts.tuplelist, &tuple{updated: node, schema: ts.schemaFor(node), preserveNulls: ts.preserveNulls})
 	return nil
 }
 
@@ -139,7 +154,7 @@ func (ts *tuples) addDest(node *yaml.RNode) error {
 			return nil
 		}
 	}
-	ts.tuplelist = append(ts.tuplelist, &tuple{dest: node, preserveNulls: ts.preserveNulls})
+	ts.tuplelist = append(ts.tuplelist, &tuple{dest: node, schema: ts.schemaFor(node), preserveNulls: ts.preserveNulls})
 	return nil
 }
 
