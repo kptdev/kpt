@@ -1,4 +1,4 @@
-// Copyright 2022,2025-2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -62,6 +62,9 @@ type Renderer struct {
 	// Output is the writer to which the output resources are written
 	Output io.Writer
 
+	// ResourceOutput writes YAML documents directly instead of wrapping them in a ResourceList.
+	ResourceOutput kio.Writer
+
 	// RunnerOptions contains options controlling function execution.
 	RunnerOptions runneroptions.RunnerOptions
 
@@ -74,6 +77,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	const op errors.Op = "fn.render"
 
 	pr := printer.FromContextOrDie(ctx)
+	inPlace := e.Output == nil && e.ResourceOutput == nil
 
 	root, err := newPkgNode(e.FileSystem, e.PkgPath, nil)
 	if err != nil {
@@ -98,7 +102,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	// Non-KRM pre-scan, before any pipeline starts. See krmvalidate.Scan.
 	preScanResult, preScanErr := krmvalidate.Scan(e.FileSystem, e.PkgPath, pr.Printf)
 	if preScanErr != nil {
-		if e.Output == nil {
+		if inPlace {
 			updateRenderStatus(hctx, preScanErr)
 		}
 		return hctx.fnResults, errors.E(op, root.pkg.UniquePath, preScanErr)
@@ -125,7 +129,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	cancel()
 
 	if hydErr != nil && !hctx.saveOnRenderFailure {
-		if e.Output == nil {
+		if inPlace {
 			updateRenderStatus(hctx, hydErr)
 		}
 		_ = e.saveFnResults(ctx, hctx.fnResults)
@@ -135,14 +139,14 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	// adjust the relative paths of the resources.
 	err = adjustRelPath(hctx)
 	if err != nil {
-		if e.Output == nil {
+		if inPlace {
 			updateRenderStatus(hctx, err)
 		}
 		return nil, err
 	}
 
 	if err = trackOutputFiles(hctx); err != nil {
-		if e.Output == nil {
+		if inPlace {
 			updateRenderStatus(hctx, err)
 		}
 		return nil, err
@@ -153,7 +157,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	at := attribution.Attributor{Resources: hctx.root.resources, CmdGroup: "fn"}
 	at.Process()
 
-	if e.Output == nil {
+	if inPlace {
 		// the intent of the user is to modify resources in-place
 		// Only write resources if hydration succeeded OR save-on-render-failure is enabled
 		if hydErr == nil || hctx.saveOnRenderFailure {
@@ -184,13 +188,15 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 		}
 		e.printPipelineExecutionSummary(pr, *hctx, hydErr)
 	} else if hydErr == nil {
-		// the intent of the user is to write the resources to either stdout|unwrapped|<OUT_DIR>
-		// so, write the resources to provided e.Output which will be written to appropriate destination by cobra layer
-		writer := &kio.ByteWriter{
-			Writer:                e.Output,
-			KeepReaderAnnotations: true,
-			WrappingAPIVersion:    kio.ResourceListAPIVersion,
-			WrappingKind:          kio.ResourceListKind,
+		writer := e.ResourceOutput
+		if writer == nil {
+			writer = &kio.ByteWriter{
+				Writer:                e.Output,
+				KeepReaderAnnotations: true,
+				WrappingAPIVersion:    kio.ResourceListAPIVersion,
+				WrappingKind:          kio.ResourceListKind,
+			}
+			preserveResourceListComments(hctx.root.resources)
 		}
 		err = writer.Write(hctx.root.resources)
 		if err != nil {
@@ -199,7 +205,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	}
 
 	if hydErr != nil {
-		if e.Output == nil {
+		if inPlace {
 			updateRenderStatus(hctx, hydErr)
 		}
 		_ = e.saveFnResults(ctx, hctx.fnResults) // Ignore save error to avoid masking hydration error
@@ -208,11 +214,29 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 
 	saveErr := e.saveFnResults(ctx, hctx.fnResults)
 
-	if e.Output == nil {
+	if inPlace {
 		updateRenderStatus(hctx, saveErr)
 	}
 
 	return hctx.fnResults, saveErr
+}
+
+// ResourceList items have no document node. Keep document comments inside
+// the mapping so a footer cannot become the next item's header.
+func preserveResourceListComments(resources []*yaml.RNode) {
+	for _, resource := range resources {
+		doc, item := resource.Document(), resource.YNode()
+		if doc.Kind != yaml.DocumentNode || item.Kind != yaml.MappingNode || len(item.Content) < 2 {
+			continue
+		}
+		if doc.HeadComment != "" {
+			item.HeadComment = strings.TrimSuffix(doc.HeadComment+"\n"+item.HeadComment, "\n")
+		}
+		if doc.FootComment != "" {
+			key := item.Content[len(item.Content)-2]
+			key.FootComment = strings.TrimPrefix(key.FootComment+"\n"+doc.FootComment, "\n")
+		}
+	}
 }
 
 func (e *Renderer) printPipelineExecutionSummary(pr printer.Printer, hctx hydrationContext, hydErr error) {

@@ -1,4 +1,4 @@
-// Copyright 2019, 2026 The kpt Authors
+// Copyright 2019-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -27,6 +27,7 @@ import (
 	"k8s.io/kubectl/pkg/cmd/util"
 	"sigs.k8s.io/kustomize/kyaml/kio"
 	"sigs.k8s.io/kustomize/kyaml/kio/kioutil"
+	"sigs.k8s.io/kustomize/kyaml/yaml"
 )
 
 const (
@@ -82,24 +83,26 @@ func WriteFnOutput(dest, content string, fromStdin bool, w io.Writer) error {
 
 // WriteToOutput reads the input from r and writes the output to either w or outDir
 func WriteToOutput(r io.Reader, w io.Writer, outDir string) error {
-	var outputs []kio.Writer
-	if outDir != "" {
-		err := os.MkdirAll(outDir, 0755)
-		if err != nil {
-			return fmt.Errorf("failed to create output directory %q: %w", outDir, err)
-		}
-		outputs = []kio.Writer{&kio.LocalPackageWriter{PackagePath: outDir}}
-	} else {
-		outputs = []kio.Writer{&kio.ByteWriter{
-			Writer: w,
-			ClearAnnotations: []string{kioutil.IndexAnnotation, kioutil.PathAnnotation,
-				kioutil.LegacyIndexAnnotation, kioutil.LegacyPathAnnotation}}, // nolint:staticcheck
-		}
-	}
-
 	return kio.Pipeline{
 		Inputs:  []kio.Reader{&kio.ByteReader{Reader: r, PreserveSeqIndent: true, WrapBareSeqNode: true}},
-		Outputs: outputs}.Execute()
+		Outputs: []kio.Writer{UnwrappedOutput(w, outDir)}}.Execute()
+}
+
+// UnwrappedOutput writes YAML documents to w or to their files under outDir.
+func UnwrappedOutput(w io.Writer, outDir string) kio.Writer {
+	if outDir != "" {
+		return kio.WriterFunc(func(nodes []*yaml.RNode) error {
+			if err := os.MkdirAll(outDir, 0755); err != nil {
+				return fmt.Errorf("failed to create output directory %q: %w", outDir, err)
+			}
+			return kio.LocalPackageWriter{PackagePath: outDir}.Write(nodes)
+		})
+	}
+	return &kio.ByteWriter{
+		Writer: w,
+		ClearAnnotations: []string{kioutil.IndexAnnotation, kioutil.PathAnnotation,
+			kioutil.LegacyIndexAnnotation, kioutil.LegacyPathAnnotation}, // nolint:staticcheck
+	}
 }
 
 // CheckDirectoryNotPresent returns error if the directory already exists
