@@ -1,4 +1,4 @@
-// Copyright 2021,2026 The kpt Authors
+// Copyright 2021,2026,2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -73,6 +73,23 @@ func TestWalkPackage(t *testing.T) {
 				".",
 				"abc.yaml",
 				"test.txt",
+			},
+		},
+		"does not skip a folder whose name starts with a subpackage's name": {
+			pkg: pkgbuilder.NewRootPkg().
+				WithFile("abc.yaml", "42").
+				WithSubPackages(
+					pkgbuilder.NewSubPkg("foo").
+						WithKptfile().
+						WithFile("def.yaml", "123"),
+					pkgbuilder.NewSubPkg("foo-extra").
+						WithFile("ghi.yaml", "456"),
+				),
+			expected: []string{
+				".",
+				"abc.yaml",
+				"foo-extra",
+				"foo-extra/ghi.yaml",
 			},
 		},
 	}
