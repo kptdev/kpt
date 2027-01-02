@@ -1,4 +1,4 @@
-// Copyright 2022,2025-2026 The kpt Authors
+// Copyright 2022-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -192,6 +192,7 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 			WrappingAPIVersion:    kio.ResourceListAPIVersion,
 			WrappingKind:          kio.ResourceListKind,
 		}
+		preserveResourceListComments(hctx.root.resources)
 		err = writer.Write(hctx.root.resources)
 		if err != nil {
 			return nil, fmt.Errorf("failed to write resources: %w", err)
@@ -213,6 +214,24 @@ func (e *Renderer) Execute(ctx context.Context) (*fnresultv1.ResultList, error) 
 	}
 
 	return hctx.fnResults, saveErr
+}
+
+// ResourceList items have no document node. Keep document comments inside
+// the mapping so a footer cannot become the next item's header.
+func preserveResourceListComments(resources []*yaml.RNode) {
+	for _, resource := range resources {
+		doc, item := resource.Document(), resource.YNode()
+		if doc.Kind != yaml.DocumentNode || item.Kind != yaml.MappingNode || len(item.Content) < 2 {
+			continue
+		}
+		if doc.HeadComment != "" {
+			item.HeadComment = strings.TrimSuffix(doc.HeadComment+"\n"+item.HeadComment, "\n")
+		}
+		if doc.FootComment != "" {
+			key := item.Content[len(item.Content)-2]
+			key.FootComment = strings.TrimPrefix(key.FootComment+"\n"+doc.FootComment, "\n")
+		}
+	}
 }
 
 func (e *Renderer) printPipelineExecutionSummary(pr printer.Printer, hctx hydrationContext, hydErr error) {

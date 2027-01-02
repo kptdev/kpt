@@ -1181,3 +1181,48 @@ items: []
 	_, err = fr.do(nodes)
 	assert.NoError(t, err, "a nameless *List resource must not be rejected as non-KRM")
 }
+
+func TestFunctionRunnerPreservesDocumentComments(t *testing.T) {
+	const input = `# start a
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: a # inline
+
+# end a
+---
+# start b
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: b
+
+# end b
+`
+	reader := kio.ByteReader{Reader: strings.NewReader(input)}
+	nodes, err := reader.Read()
+	require.NoError(t, err)
+
+	fr := &FunctionRunner{
+		filter: &runtimeutil.FunctionFilter{
+			Run: func(r io.Reader, w io.Writer) error {
+				_, err := io.Copy(w, r)
+				return err
+			},
+		},
+		fnResult:  &fnresultv1.Result{},
+		fnResults: fnresultv1.NewResultList(),
+	}
+	for range 3 {
+		nodes, err = fr.do(nodes)
+		require.NoError(t, err)
+	}
+	// Remove the internal file annotations added during function execution.
+	for _, node := range nodes {
+		require.NoError(t, node.SetAnnotations(nil))
+	}
+	var output strings.Builder
+	writer := kio.ByteWriter{Writer: &output}
+	require.NoError(t, writer.Write(nodes))
+	assert.Equal(t, input, output.String())
+}

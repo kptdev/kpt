@@ -1,4 +1,4 @@
-// Copyright 2019, 2026 The kpt Authors
+// Copyright 2019-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -27,6 +27,7 @@ import (
 	"k8s.io/kubectl/pkg/cmd/util"
 	"sigs.k8s.io/kustomize/kyaml/kio"
 	"sigs.k8s.io/kustomize/kyaml/kio/kioutil"
+	"sigs.k8s.io/kustomize/kyaml/yaml"
 )
 
 const (
@@ -99,7 +100,34 @@ func WriteToOutput(r io.Reader, w io.Writer, outDir string) error {
 
 	return kio.Pipeline{
 		Inputs:  []kio.Reader{&kio.ByteReader{Reader: r, PreserveSeqIndent: true, WrapBareSeqNode: true}},
+		Filters: []kio.Filter{kio.FilterFunc(preserveAnnotationComments)},
 		Outputs: outputs}.Execute()
+}
+
+// When metadata is the last field of a ResourceList item, the YAML reader
+// can attach its footer to a file annotation that the writer will remove.
+func preserveAnnotationComments(nodes []*yaml.RNode) ([]*yaml.RNode, error) {
+	for _, node := range nodes {
+		meta := node.Field("metadata")
+		if meta == nil {
+			continue
+		}
+		annotations := meta.Value.Field("annotations")
+		if annotations == nil {
+			continue
+		}
+		for _, key := range []string{kioutil.IndexAnnotation, kioutil.PathAnnotation, kioutil.SeqIndentAnnotation,
+			kioutil.LegacyIndexAnnotation, kioutil.LegacyPathAnnotation} { // nolint:staticcheck
+			field := annotations.Value.Field(key)
+			if field == nil || field.Key.YNode().FootComment == "" {
+				continue
+			}
+			footer := &meta.Key.YNode().FootComment
+			*footer = strings.TrimSuffix(field.Key.YNode().FootComment+"\n"+*footer, "\n")
+			field.Key.YNode().FootComment = ""
+		}
+	}
+	return nodes, nil
 }
 
 // CheckDirectoryNotPresent returns error if the directory already exists
