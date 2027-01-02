@@ -165,6 +165,11 @@ Flags:
   --create-parents, -p:
     Create parent directories if they do not exist. It is ` + "`" + `false` + "`" + ` by default.
   
+  --keep-path:
+    When no destination is specified, preserve the package path relative to the
+    repository root and create missing parent directories. For example, fetching
+    appA/dev with this flag creates ./appA/dev. By default, it creates ./dev.
+
   --force:
     Overwrite the local destination directory if it already exists and is not the
     same package. Re-fetching the same upstream package is always idempotent and

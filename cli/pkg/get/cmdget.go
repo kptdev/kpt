@@ -1,4 +1,4 @@
-// Copyright 2019,2026 The kpt Authors
+// Copyright 2019-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@ package get
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,6 +60,8 @@ func NewRunner(ctx context.Context, parent string) *Runner {
 		"overwrite the local destination directory if it already exists and is not the same package.")
 	c.Flags().BoolVarP(&r.createParents, "create-parents", "p", false,
 		"create parent directories if they do not exist.")
+	c.Flags().BoolVar(&r.keepPath, "keep-path", false,
+		"preserve the upstream package path when no destination is specified.")
 	_ = c.RegisterFlagCompletionFunc("strategy", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return kptfilev1.UpdateStrategiesAsStrings(), cobra.ShellCompDirectiveDefault
 	})
@@ -78,12 +81,15 @@ type Runner struct {
 	isDeploymentInstance bool
 	force                bool
 	createParents        bool
+	keepPath             bool
+	keepPathDest         string
 }
 
 func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 	const op errors.Op = "cmdget.preRunE"
 	// Track if destination was explicitly provided
 	explicitDest := len(args) > 1
+	r.keepPathDest = ""
 	if len(args) == 1 {
 		args = append(args, pkg.CurDir)
 	} else if filepath.Clean(args[1]) != "." {
@@ -104,9 +110,18 @@ func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 			}
 		}
 	}
-	t, err := parse.GitParseArgs(r.ctx, args, explicitDest)
+	// With --keep-path, skip the parser's default destination and its
+	// existence check against just the last directory in the package path.
+	t, err := parse.GitParseArgs(r.ctx, args, explicitDest || r.keepPath)
 	if err != nil {
 		return errors.E(op, err)
+	}
+	if r.keepPath && !explicitDest {
+		t.Destination, err = upstreamDestination(t.Git)
+		if err != nil {
+			return errors.E(op, err)
+		}
+		r.keepPathDest = t.Destination
 	}
 
 	r.Get.Git = &t.Git
@@ -131,9 +146,77 @@ func (r *Runner) preRunE(_ *cobra.Command, args []string) error {
 	return nil
 }
 
+func upstreamDestination(git kptfilev1.Git) (string, error) {
+	dest := strings.TrimPrefix(filepath.FromSlash(git.Directory), string(filepath.Separator))
+	if dest == "" {
+		dest = filepath.Base(git.Repo)
+	}
+	if !filepath.IsLocal(dest) {
+		return "", fmt.Errorf("invalid package path %q", dest)
+	}
+	dest = filepath.Clean(dest)
+
+	// An inferred destination must be new and stay under the working directory,
+	// even if an existing parent is a symlink.
+	root, err := os.OpenRoot(pkg.CurDir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return dest, checkDestination(root, dest)
+}
+
+func checkDestination(root *os.Root, dest string) error {
+	if _, err := root.Lstat(dest); err == nil {
+		return fmt.Errorf("destination directory %q already exists", dest)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// Fetch away from the inferred parents. They can change during the download,
+// so create them and publish the package through the working directory root.
+func (r *Runner) getWithPath() error {
+	root, err := os.OpenRoot(pkg.CurDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	stage, err := os.MkdirTemp(pkg.CurDir, ".kpt-get-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.RemoveAll(stage) }()
+
+	dest := r.keepPathDest
+	staged := filepath.Join(stage, filepath.Base(dest))
+	cmd := r.Get
+	cmd.Destination, err = filepath.Abs(staged)
+	if err != nil {
+		return err
+	}
+	if err := cmd.Run(r.ctx); err != nil {
+		return err
+	}
+	if err := root.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		return err
+	}
+	if err := checkDestination(root, dest); err != nil {
+		return err
+	}
+	return root.Rename(staged, dest)
+}
+
 func (r *Runner) runE(_ *cobra.Command, _ []string) error {
 	const op errors.Op = "cmdget.runE"
-	if err := r.Get.Run(r.ctx); err != nil {
+	var err error
+	if r.keepPathDest != "" {
+		err = r.getWithPath()
+	} else {
+		err = r.Get.Run(r.ctx)
+	}
+	if err != nil {
 		return errors.E(op, kptfilev1.UniquePath(r.Get.Destination), err)
 	}
 

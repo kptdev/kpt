@@ -1,4 +1,4 @@
-// Copyright 2019,2026 The kpt Authors
+// Copyright 2019-2027 The kpt Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -26,9 +26,11 @@ import (
 	kptfilev1 "github.com/kptdev/kpt/api/kptfile/v1"
 	"github.com/kptdev/kpt/cli/pkg/get"
 	"github.com/kptdev/kpt/internal/testutil"
+	"github.com/kptdev/kpt/internal/testutil/pkgbuilder"
 	"github.com/kptdev/kpt/pkg/printer/fake"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/kustomize/kyaml/yaml"
 )
 
@@ -90,6 +92,84 @@ func TestCmd_execute(t *testing.T) {
 				Commit:    commit, // verify the commit matches the repo
 			},
 		},
+	})
+}
+
+func TestCmd_keepPath(t *testing.T) {
+	g, w, clean := testutil.SetupRepoAndWorkspace(t, testutil.Content{
+		Pkg: pkgbuilder.NewRootPkg().WithSubPackages(
+			pkgbuilder.NewSubPkg("appA").WithSubPackages(pkgbuilder.NewSubPkg("dev").WithKptfile())),
+		Branch: "main",
+	})
+	defer clean()
+	defer testutil.Chdir(t, w.WorkspaceDirectory)()
+
+	repo := "file://" + g.RepoDirectory + ".git/"
+	src := repo + "appA/dev@main"
+	run := func(args ...string) error {
+		cmd := get.NewCommand(fake.CtxWithDefaultPrinter(), "kpt")
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		cmd.SetArgs(args)
+		return cmd.Execute()
+	}
+
+	// An existing default destination must not block the full upstream path.
+	assert.NoError(t, run(src))
+	assert.FileExists(t, filepath.Join("dev", "Kptfile"))
+	assert.NoError(t, run("--keep-path", src))
+	assert.FileExists(t, filepath.Join("appA", "dev", "Kptfile"))
+	assert.ErrorContains(t, run("--keep-path", src), "already exists")
+
+	assert.NoError(t, run("--keep-path", src, "custom"))
+	assert.FileExists(t, filepath.Join("custom", "Kptfile"))
+	assert.NoError(t, run("--keep-path", repo))
+	assert.FileExists(t, filepath.Join(g.RepoName, "Kptfile"))
+
+	t.Run("symlink outside working directory", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		outside := t.TempDir()
+		if err := os.Symlink(outside, "appA"); err != nil {
+			t.Skipf("cannot create symlink: %v", err)
+		}
+		assert.Error(t, run("--keep-path", src))
+		assert.NoDirExists(t, filepath.Join(outside, "dev"))
+	})
+
+	prepareCheckout := func(t *testing.T) func() error {
+		t.Helper()
+		cmd := get.NewCommand(fake.CtxWithDefaultPrinter(), "kpt")
+		args := []string{src}
+		require.NoError(t, cmd.Flags().Set("keep-path", "true"))
+		require.NoError(t, cmd.PreRunE(cmd, args))
+		return func() error { return cmd.RunE(cmd, args) }
+	}
+
+	t.Run("destination created during checkout", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		checkout := prepareCheckout(t)
+		dest := filepath.Join("appA", "dev")
+		require.NoError(t, os.MkdirAll(dest, 0700))
+		require.ErrorContains(t, checkout(), "already exists")
+		entries, err := os.ReadDir(dest)
+		require.NoError(t, err)
+		assert.Empty(t, entries)
+	})
+
+	t.Run("parent replaced after validation", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		outside := t.TempDir()
+		require.NoError(t, os.Mkdir("appA", 0700))
+		checkout := prepareCheckout(t)
+
+		require.NoError(t, os.Remove("appA"))
+		if err := os.Symlink(outside, "appA"); err != nil {
+			t.Skipf("cannot create symlink: %v", err)
+		}
+		require.Error(t, checkout())
+		assert.NoDirExists(t, filepath.Join(outside, "dev"))
+		entries, err := os.ReadDir(".")
+		require.NoError(t, err)
+		assert.Len(t, entries, 1, "the staging directory must be removed")
 	})
 }
 
